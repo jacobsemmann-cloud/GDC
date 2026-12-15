@@ -1230,7 +1230,12 @@ let autoSettlingKeys = new Set();
                         }
 
                         if (matchedEntries.length > 0) {
-                            let earliestTime = null;
+                           matchedEntries.sort((a, b) => {
+                                let tA = new Date(a.event.date).getTime();
+                                let tB = new Date(b.event.date).getTime();
+                                return (isNaN(tA) ? Infinity : tA) - (isNaN(tB) ? Infinity : tB);
+                            }); 
+	       let earliestTime = null;
                             let div = card.querySelector('.live-score-display');
                             if (!div) return;
 
@@ -1644,10 +1649,23 @@ let autoSettlingKeys = new Set();
                                 }
                             });
 
-                            if (earliestTime && card.parentElement && (card.parentElement.classList.contains('pending-cards-container') || card.parentElement.classList.contains('pending-sub-sport-container'))) {
-                                card.style.order = Math.floor(earliestTime / 1000);
+                            if (earliestTime) {
+                                card.dataset.startTime = String(earliestTime);
                             }
                         }
+                    });
+                });
+
+                document.querySelectorAll('.pending-sub-sport-container').forEach(container => {
+                    let cards = Array.from(container.querySelectorAll(':scope > .bet-card'));
+                    cards.sort((a, b) => {
+                        let tA = Number(a.dataset.startTime) || Infinity;
+                        let tB = Number(b.dataset.startTime) || Infinity;
+                        return tA - tB;
+                    });
+                    cards.forEach(c => {
+                        c.style.order = '';
+                        container.appendChild(c);
                     });
                 });
             });
