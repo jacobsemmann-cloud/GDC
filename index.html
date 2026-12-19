@@ -3149,8 +3149,10 @@ function renderTrueStraights() {
                 let settledPL = 0, w = 0, l = 0, p = 0;
                 let pendingPotential = 0;
                 let sportSummary = {}; 
+                let bookSummary = {};
                 bets.forEach(b => { 
                     sportSummary[b.sport] = (sportSummary[b.sport] || 0) + b.pl; 
+                    if (b.book) bookSummary[b.book] = (bookSummary[b.book] || 0) + b.pl;
                     if (b.result === 'W' || b.result === 'L' || b.result === 'P') {
                         settledPL += b.pl;
                         if (b.result === 'W') w++;
@@ -3178,10 +3180,17 @@ function renderTrueStraights() {
                 html += `<div style="font-size:14px; font-weight:bold; color:${getColor(formatPL(settledPL))}">${formatPL(settledPL)}</div>`;
                 html += `</div>`;
 
-                html += '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:15px; padding-bottom:15px; border-bottom:1px solid var(--input-border);">';
+                html += '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; padding-bottom:10px; border-bottom:1px dotted var(--input-border);">';
                 for (const [s, pl] of Object.entries(sportSummary)) { 
                     let plText = formatPL(pl), borderCol = pl > 0 ? 'var(--win-text)' : (pl < 0 ? 'var(--loss-text)' : 'var(--text-main)'); 
                     html += `<div style="background:var(--bg-base); padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; border:1px solid ${borderCol};">${s}: <span style="color:${getColor(plText)}">${plText}</span></div>`; 
+                }
+                html += '</div>';
+
+                html += '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:15px; padding-bottom:15px; border-bottom:1px solid var(--input-border);">';
+                for (const [bk, pl] of Object.entries(bookSummary)) {
+                    let plText = formatPL(pl), borderCol = pl > 0 ? 'var(--win-text)' : (pl < 0 ? 'var(--loss-text)' : 'var(--text-main)');
+                    html += `<div style="background:${getBookBgColor(bk)}; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; border:1px solid ${borderCol};">${bk}: <span style="color:${getColor(plText)}">${plText}</span></div>`;
                 }
                 html += '</div>';
             } else {
