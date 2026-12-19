@@ -180,7 +180,13 @@
             </div>
             
             <div style="display: flex; gap: 8px;">
-                <div class="form-group" style="flex: 1;"><label>Odds</label><input type="number" id="odds" placeholder="-110"></div>
+                <div class="form-group" style="flex: 1;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+                        <label style="margin:0;">Odds <span id="oddsConvPreview" style="font-weight:normal; font-size:11px; color:var(--win-text); margin-left:4px;"></span></label>
+                        <button type="button" id="oddsModeBtn" onclick="toggleOddsMode()" title="Switch between American (US) and Implied % odds" style="background:var(--bg-base); border:1px solid var(--input-border); color:var(--text-main); border-radius:4px; padding:1px 6px; font-size:10px; font-weight:bold; cursor:pointer; line-height:1.4;">US</button>
+                    </div>
+                    <input type="number" id="odds" placeholder="-110" step="any">
+                </div>
                 <div class="form-group" style="flex: 1;"><label>Wager ($)</label><input type="number" id="wager" placeholder="50" step="0.01"></div>
             </div>
             
@@ -565,6 +571,73 @@
             return o > 0 ? w * (o / 100) : w / (Math.abs(o) / 100);
         }
 
+        let oddsInputMode = 'US';
+
+        function pctToAmericanOdds(pct) {
+            let p = parseFloat(pct);
+            if (isNaN(p) || p <= 0 || p >= 100) return NaN;
+            if (Math.abs(p - 50) < 0.0001) return 100;
+            return p > 50
+                ? Math.round(-(p / (100 - p)) * 100)
+                : Math.round(((100 - p) / p) * 100);
+        }
+
+        function americanToPctOdds(american) {
+            let o = parseFloat(american);
+            if (isNaN(o) || o === 0 || (o > -100 && o < 100)) return NaN;
+            let p = o > 0
+                ? (100 / (o + 100)) * 100
+                : (Math.abs(o) / (Math.abs(o) + 100)) * 100;
+            return Number(p.toFixed(1));
+        }
+
+        function updateOddsPreview() {
+            let prev = document.getElementById('oddsConvPreview');
+            let inp = document.getElementById('odds');
+            if (!prev || !inp) return;
+            if (oddsInputMode !== 'PCT' || String(inp.value ?? '').trim() === '') {
+                prev.textContent = '';
+                return;
+            }
+            let am = pctToAmericanOdds(inp.value);
+            if (isNaN(am)) {
+                prev.textContent = '(0–100%)';
+                prev.style.color = 'var(--loss-text)';
+            } else {
+                prev.textContent = `→ ${am > 0 ? '+' + am : am}`;
+                prev.style.color = 'var(--win-text)';
+            }
+        }
+
+        function setOddsMode(mode, convertCurrentValue = false) {
+            let nextMode = mode === 'PCT' ? 'PCT' : 'US';
+            let prevMode = oddsInputMode;
+            oddsInputMode = nextMode;
+
+            let inp = document.getElementById('odds');
+            let btn = document.getElementById('oddsModeBtn');
+            if (convertCurrentValue && inp && String(inp.value ?? '').trim() !== '' && prevMode !== nextMode) {
+                if (nextMode === 'PCT') {
+                    let converted = americanToPctOdds(inp.value);
+                    if (!isNaN(converted)) inp.value = converted;
+                } else {
+                    let converted = pctToAmericanOdds(inp.value);
+                    if (!isNaN(converted)) inp.value = converted;
+                }
+            }
+            if (inp) inp.placeholder = nextMode === 'PCT' ? 'e.g. 52.5' : '-110';
+            if (btn) {
+                btn.textContent = nextMode === 'PCT' ? '%' : 'US';
+                btn.style.borderColor = nextMode === 'PCT' ? 'var(--text-label)' : 'var(--input-border)';
+                btn.style.color = nextMode === 'PCT' ? 'var(--text-label)' : 'var(--text-main)';
+            }
+            updateOddsPreview();
+        }
+
+        function toggleOddsMode() {
+            setOddsMode(oddsInputMode === 'US' ? 'PCT' : 'US', true);
+        }
+
         function buildWheelHtml(pct, ringColor, label) {
             return `
             <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
@@ -598,6 +671,13 @@
 
             // Spawns Mode Listener
             document.getElementById('team1').addEventListener('input', toggleSpawnsMode);
+
+            // Odds Mode Listeners (auto-switch to % for ProphetX)
+            document.getElementById('odds').addEventListener('input', updateOddsPreview);
+            document.getElementById('book').addEventListener('change', function() {
+                if (this.value === 'ProphetX') setOddsMode('PCT', true);
+                else if (oddsInputMode === 'PCT') setOddsMode('US', true);
+            });
 
             fetchMasterData(true);
 
@@ -2961,6 +3041,7 @@ function renderTrueStraights() {
             let cleanDetails = meta.cleanDetails;
 
             ['book','date','sport','betType','team1','team2','odds','result'].forEach(id => document.getElementById(id).value = editingBet[id]);
+            setOddsMode('US', false);
             document.getElementById('wager').value = w;
             document.getElementById('parlay').checked = editingBet.parlay;
             document.getElementById('freeBet').checked = isFB;
@@ -3011,6 +3092,7 @@ function renderTrueStraights() {
             document.getElementById('deleteBtn').style.display = "none";
             document.getElementById('cloneBtn').style.display = "none";
             
+            setOddsMode(document.getElementById('book').value === 'ProphetX' ? 'PCT' : 'US', false);
             toggleSpawnsMode();
         }
 
@@ -3553,7 +3635,16 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 rawDetails += ' |NOAUTO|';
             }
 
-            const payload = { book: document.getElementById('book').value, date: document.getElementById('date').value, sport: document.getElementById('sport').value, parlay: isParlay, betType: document.getElementById('betType').value, team1: document.getElementById('team1').value, team2: document.getElementById('team2').value, details: rawDetails, odds: parseFloat(document.getElementById('odds').value), wager: finalWager, result: resVal };
+            let rawOddsInput = parseFloat(document.getElementById('odds').value);
+            let finalOdds = oddsInputMode === 'PCT' ? pctToAmericanOdds(rawOddsInput) : rawOddsInput;
+            if (oddsInputMode === 'PCT' && isNaN(finalOdds)) {
+                statusDiv.textContent = "Enter % odds between 0 and 100 (e.g. 52.5).";
+                statusDiv.className = "error";
+                statusDiv.style.display = "block";
+                return;
+            }
+
+            const payload = { book: document.getElementById('book').value, date: document.getElementById('date').value, sport: document.getElementById('sport').value, parlay: isParlay, betType: document.getElementById('betType').value, team1: document.getElementById('team1').value, team2: document.getElementById('team2').value, details: rawDetails, odds: finalOdds, wager: finalWager, result: resVal };
             
             if (!payload.team1 || isNaN(payload.odds) || isNaN(originalWager)) { statusDiv.textContent = "Fill Team 1, Odds, and Wager."; statusDiv.className = "error"; statusDiv.style.display = "block"; return; }
             
