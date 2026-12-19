@@ -203,7 +203,7 @@
                 <h3 style="margin: 0; color: var(--text-label); font-size: 15px; text-transform: uppercase; font-weight: 800;">Pending Bets</h3>
                 <button id="pendingToggleAllBtn" onclick="toggleAllPendingGroups()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:4px 8px; cursor:pointer; font-weight:bold;">MINIMIZE ALL</button>
             </div>
-            <div id="pendingBetsList"></div>
+            <div id="pendingBetsList"><div class="loading-text">Fetching data...</div></div>
         </div>
 
         <!-- SETTLED BETS VIEW -->
@@ -214,7 +214,7 @@
                 <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">Start Date</label><input type="date" id="settledStart" onchange="renderSettledBets()" style="min-height:36px; padding:8px; font-size:13px;"></div>
                 <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">End Date</label><input type="date" id="settledEnd" onchange="renderSettledBets()" style="min-height:36px; padding:8px; font-size:13px;"></div>
             </div>
-            <div id="settledBetsList"></div>
+            <div id="settledBetsList"><div class="loading-text">Fetching data...</div></div>
         </div>
 
         <!-- CALENDAR VIEW -->
@@ -433,6 +433,10 @@
         let currentMonth = new Date().getMonth(); 
         let currentYear = new Date().getFullYear();
         let dataFetched = false; 
+        let isFetchingMaster = false;
+        let masterFetchQueued = false;
+        let lastMasterFetchAt = 0;
+        const STALE_REFRESH_MS = 60000;
         let editingBet = null; 
         let plChart = null; 
         let dowChart = null; 
@@ -595,7 +599,13 @@
             // Spawns Mode Listener
             document.getElementById('team1').addEventListener('input', toggleSpawnsMode);
 
-            fetchMasterData(true); 
+            fetchMasterData(true);
+
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'visible' && dataFetched && (Date.now() - lastMasterFetchAt > STALE_REFRESH_MS)) {
+                    fetchMasterData(true);
+                }
+            });
         };
 
         function togglePendingGroup(headerEl) {
@@ -995,7 +1005,7 @@ let autoSettlingKeys = new Set();
                 clearTimeout(window.autoSettleTimer);
                 window.autoSettleTimer = setTimeout(() => {
                     autoSettlingKeys.clear();
-                    fetchMasterData(true);
+                    fetchMasterData(true, true);
                 }, 1500);
             })
             .catch(e => {
@@ -2131,7 +2141,7 @@ let autoSettlingKeys = new Set();
             }
             
             postToSheet({action:'edit', old:bet, new:payload})
-            .then(d => fetchMasterData(true))
+            .then(d => fetchMasterData(true, true))
             .catch(e => { btn.textContent = ogText; btn.disabled = false; alert("Error: " + e.message); });
         }
 
@@ -2426,7 +2436,15 @@ function renderTrueStraights() {
             });
         }
 
-        function forceRefresh() { document.getElementById('refreshBtn').textContent = "⏳..."; dataFetched = false; fetchMasterData(false); }
+        function forceRefresh() { document.getElementById('refreshBtn').textContent = "⏳..."; fetchMasterData(false, true); }
+
+        function maybeRefreshStale() {
+            if (!dataFetched) {
+                fetchMasterData(false);
+            } else if (Date.now() - lastMasterFetchAt > STALE_REFRESH_MS) {
+                fetchMasterData(true);
+            }
+        }
         
         function toggleTheme() {
             document.body.classList.toggle('dark-mode'); 
@@ -2444,11 +2462,38 @@ function renderTrueStraights() {
             ['viewLog', 'viewPending', 'viewSettled', 'viewCal', 'viewDash'].forEach(id => document.getElementById(id).classList.remove('active'));
             ['btnLog', 'btnPending', 'btnSettled', 'btnCal', 'btnDash'].forEach(id => document.getElementById(id).classList.remove('active'));
             
-            if(tab === 'log') { document.getElementById('viewLog').classList.add('active'); document.getElementById('btnLog').classList.add('active'); } 
-            else if (tab === 'pending') { document.getElementById('viewPending').classList.add('active'); document.getElementById('btnPending').classList.add('active'); if(!dataFetched) fetchMasterData(false); else renderPendingBets(); }
-            else if (tab === 'settled') { document.getElementById('viewSettled').classList.add('active'); document.getElementById('btnSettled').classList.add('active'); if(!dataFetched) fetchMasterData(false); else renderSettledBets(); }
-            else if (tab === 'cal') { document.getElementById('viewCal').classList.add('active'); document.getElementById('btnCal').classList.add('active'); if(!dataFetched) fetchMasterData(false); else renderCalendar(currentMonth, currentYear); } 
-            else if (tab === 'dash') { document.getElementById('viewDash').classList.add('active'); document.getElementById('btnDash').classList.add('active'); if(!dataFetched) fetchMasterData(false); }
+            if (tab === 'log') {
+                document.getElementById('viewLog').classList.add('active');
+                document.getElementById('btnLog').classList.add('active');
+            } else if (tab === 'pending') {
+                document.getElementById('viewPending').classList.add('active');
+                document.getElementById('btnPending').classList.add('active');
+                if (dataFetched) renderPendingBets();
+                maybeRefreshStale();
+            } else if (tab === 'settled') {
+                document.getElementById('viewSettled').classList.add('active');
+                document.getElementById('btnSettled').classList.add('active');
+                if (dataFetched) renderSettledBets();
+                maybeRefreshStale();
+            } else if (tab === 'cal') {
+                document.getElementById('viewCal').classList.add('active');
+                document.getElementById('btnCal').classList.add('active');
+                if (dataFetched) {
+                    document.getElementById('calLoader').style.display = 'none';
+                    document.getElementById('calContainer').style.display = 'block';
+                    renderCalendar(currentMonth, currentYear);
+                }
+                maybeRefreshStale();
+            } else if (tab === 'dash') {
+                document.getElementById('viewDash').classList.add('active');
+                document.getElementById('btnDash').classList.add('active');
+                if (dataFetched) {
+                    document.getElementById('dashLoader').style.display = 'none';
+                    document.getElementById('dashContainer').style.display = 'block';
+                    drawDowChart();
+                }
+                maybeRefreshStale();
+            }
         }
 
         function formatPL(num) { 
@@ -2992,8 +3037,7 @@ function renderTrueStraights() {
                     statusDiv.textContent = "Bet Deleted!"; 
                     statusDiv.className = "success"; 
                     cancelEdit(); 
-                    dataFetched = false; 
-                    fetchMasterData(true); 
+                    fetchMasterData(true, true); 
                 } else { 
                     statusDiv.textContent = "Error: " + data.message; 
                     statusDiv.className = "error"; 
@@ -3355,8 +3399,19 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             document.getElementById('streakMonth').style.color = streaks.month.type === 'W' ? 'var(--win-text)' : 'var(--loss-text)';
         }
 
-        function fetchMasterData(isSilent = false) {
-            if (!isSilent) { document.getElementById('calLoader').style.display = 'block'; document.getElementById('dashLoader').style.display = 'block'; document.getElementById('calContainer').style.display = 'none'; document.getElementById('dashContainer').style.display = 'none'; }
+        function fetchMasterData(isSilent = false, force = false) {
+            if (isFetchingMaster) {
+                if (force) masterFetchQueued = true;
+                return;
+            }
+            isFetchingMaster = true;
+            if (!isSilent) {
+                document.getElementById('refreshBtn').textContent = "⏳...";
+                document.getElementById('calLoader').style.display = 'block';
+                document.getElementById('dashLoader').style.display = 'block';
+                document.getElementById('calContainer').style.display = 'none';
+                document.getElementById('dashContainer').style.display = 'none';
+            }
             fetch(WEB_APP_URL).then(async res => { 
                 const text = await res.text(); 
                 try { return JSON.parse(text); } 
@@ -3366,7 +3421,6 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 } 
             })
             .then(data => {
-                document.getElementById('refreshBtn').textContent = "⟳ Refresh";
                 if (data.status === "success") {
                     document.getElementById('valPL').textContent = data.pl; document.getElementById('valPL').style.color = getColor(data.pl); document.getElementById('valWagered').textContent = data.wagered; document.getElementById('valROI').textContent = data.roi; document.getElementById('valRecord').textContent = data.record;
                     document.getElementById('valStrPL').textContent = data.straightPL; document.getElementById('valStrPL').style.color = getColor(data.straightPL); document.getElementById('valStrRec').textContent = data.straightRec; document.getElementById('valParPL').textContent = data.parlayPL; document.getElementById('valParPL').style.color = getColor(data.parlayPL); document.getElementById('valParRec').textContent = data.parlayRec;
@@ -3382,21 +3436,41 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     document.getElementById('tableBetTypeSport').innerHTML = buildPivotTable(data.betTypeSport); document.getElementById('tableBetTypeBook').innerHTML = buildPivotTable(data.betTypeBook);
 
                     rawBetsData = data.rawBets || []; rawBetsData.forEach(b => { b.pl = parseFloat(b.pl) || 0; b.wager = parseFloat(b.wager) || 0; });
-betsDataGeneration++;
-                  autoSettlingKeys.clear();
+                    betsDataGeneration++;
+                    autoSettlingKeys.clear();
                     dailyPLData = data.dailyData || {}; for (let key in dailyPLData) { dailyPLData[key] = parseFloat(dailyPLData[key]) || 0; }
+
+                    document.getElementById('calLoader').style.display = 'none';
+                    document.getElementById('dashLoader').style.display = 'none';
+                    document.getElementById('calContainer').style.display = 'block';
+                    document.getElementById('dashContainer').style.display = 'block';
 
                     renderTagGrid(); 
                     renderSpawnsTracker();
-		    renderTrueStraights();	
-                    drawDowChart(); 
+                    renderTrueStraights();
                     renderLeaderboard(); 
                     renderPendingBets(); 
                     renderSettledBets(); 
+                    if (document.getElementById('viewDash').classList.contains('active')) drawDowChart();
+                    if (document.getElementById('viewCal').classList.contains('active')) renderCalendar(currentMonth, currentYear);
+
                     dataFetched = true;
-                    if (!isSilent) { document.getElementById('calLoader').style.display = 'none'; document.getElementById('dashLoader').style.display = 'none'; document.getElementById('calContainer').style.display = 'block'; document.getElementById('dashContainer').style.display = 'block'; if(document.getElementById('viewCal').classList.contains('active')) renderCalendar(currentMonth, currentYear); }
+                    lastMasterFetchAt = Date.now();
                 }
-            }).catch(e => { document.getElementById('refreshBtn').textContent = "⟳ Refresh"; if(!isSilent) alert("CRASH: " + e.message); document.getElementById('calLoader').style.display = 'none'; document.getElementById('dashLoader').style.display = 'none'; document.getElementById('calContainer').style.display = 'block'; document.getElementById('dashContainer').style.display = 'block'; });
+            }).catch(e => {
+                if (!isSilent) alert("CRASH: " + e.message);
+                document.getElementById('calLoader').style.display = 'none';
+                document.getElementById('dashLoader').style.display = 'none';
+                document.getElementById('calContainer').style.display = 'block';
+                document.getElementById('dashContainer').style.display = 'block';
+            }).finally(() => {
+                isFetchingMaster = false;
+                document.getElementById('refreshBtn').textContent = "⟳ Refresh";
+                if (masterFetchQueued) {
+                    masterFetchQueued = false;
+                    fetchMasterData(true, false);
+                }
+            });
         }
 
         function changeMonth(dir) { currentMonth += dir; if(currentMonth > 11) { currentMonth = 0; currentYear++; } if(currentMonth < 0) { currentMonth = 11; currentYear--; } renderCalendar(currentMonth, currentYear); }
@@ -3487,7 +3561,7 @@ betsDataGeneration++;
             btn.disabled = true; btn.textContent = "SENDING...";
             
             postToSheet(finalData)
-            .then(data => { if (data.status === "success") { statusDiv.textContent = editingBet ? "Bet Updated!" : "Bet Logged!"; statusDiv.className = "success"; if (editingBet || !keepSlip) { cancelEdit(); } dataFetched = false; fetchMasterData(true); } else { statusDiv.textContent = "Error: " + data.message; statusDiv.className = "error"; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; } statusDiv.style.display = "block"; btn.disabled = false; })
+            .then(data => { if (data.status === "success") { statusDiv.textContent = editingBet ? "Bet Updated!" : "Bet Logged!"; statusDiv.className = "success"; if (editingBet || !keepSlip) { cancelEdit(); } fetchMasterData(true, true); } else { statusDiv.textContent = "Error: " + data.message; statusDiv.className = "error"; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; } statusDiv.style.display = "block"; btn.disabled = false; })
             .catch(e => { statusDiv.textContent = "CRASH: " + e.message; statusDiv.className = "error"; statusDiv.style.display = "block"; btn.disabled = false; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; });
         }
     </script>
