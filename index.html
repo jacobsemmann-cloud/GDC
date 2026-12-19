@@ -444,15 +444,126 @@
         let archivedTags = JSON.parse(localStorage.getItem('archivedTags') || '[]');
         let showingArchivedTags = false;
 
-        // ESPN API Mapping
+        // ESPN API & Web Slugs Mapping
         const espnSportMap = {
-            'NFL': 'football/nfl',
-            'NBA': 'basketball/nba',
-            'MLB': 'baseball/mlb',
-            'NHL': 'hockey/nhl',
-            'NCAAB': 'basketball/mens-college-basketball',
-            'NCAAF': 'football/college-football'
+            'NFL':   { api: 'football/nfl',                        web: 'nfl' },
+            'NBA':   { api: 'basketball/nba',                      web: 'nba' },
+            'MLB':   { api: 'baseball/mlb',                        web: 'mlb' },
+            'NHL':   { api: 'hockey/nhl',                          web: 'nhl' },
+            'NCAAB': { api: 'basketball/mens-college-basketball',  web: 'mens-college-basketball' },
+            'NCAAF': { api: 'football/college-football',           web: 'college-football' }
         };
+
+        // Shared Helpers
+        function parseBetMeta(details) {
+            let raw = details || '';
+            let espnMatches = raw.match(/\|ESPN:[A-Za-z0-9:,]+\|/g) || [];
+            let espnFirst = raw.match(/\|ESPN:([A-Za-z0-9:,]+)\|/);
+            let espnRaw = espnFirst ? espnFirst[1] : '';
+            let espnIds = espnRaw ? espnRaw.split(',').filter(Boolean) : [];
+
+            let tagMatches = raw.match(/\|TAGS:[^|]+\|/g) || [];
+            let tagFirst = raw.match(/\|TAGS:([^|]+)\|/);
+            let tagsRaw = tagFirst ? tagFirst[1] : '';
+            let tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
+
+            let fbMatches = raw.match(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g) || [];
+            let isFreeBet = raw.includes('🎁');
+            let fbAmtMatch = raw.match(/🎁 \$([0-9.]+) Free Bet/);
+            let freeBetAmount = fbAmtMatch ? parseFloat(fbAmtMatch[1]) : 0;
+
+            let cleanDetails = raw
+                .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
+                .replace(/\|TAGS:[^|]+\|/g, '')
+                .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
+                .trim();
+
+            return {
+                cleanDetails,
+                espnRaw,
+                espnIds,
+                espnToken: espnMatches.join(' '),
+                tagsRaw,
+                tags,
+                tagToken: tagMatches.join(' '),
+                isFreeBet,
+                freeBetAmount,
+                fbToken: fbMatches.join('')
+            };
+        }
+
+        function parseParlayLegs(cleanDetails, isSpawns = false) {
+            if (!cleanDetails || !cleanDetails.trim()) return [];
+            let rawLegs = cleanDetails.includes('~~') ? cleanDetails.split('~~') : [cleanDetails];
+            return rawLegs.map(rawLeg => {
+                let isChecked = /^\s*\[\s*x\s*\]/i.test(rawLeg);
+                let rawBody = rawLeg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
+                let text = rawBody;
+                let picker = '';
+                let odds = '';
+
+                if (isSpawns) {
+                    if (text.includes('|')) {
+                        let parts = text.split('|');
+                        if (parts.length >= 3) {
+                            picker = parts[0].trim();
+                            odds = parts[1].trim();
+                            text = parts.slice(2).join('|').trim();
+                        } else {
+                            picker = parts[0].trim();
+                            text = parts.slice(1).join('|').trim();
+                        }
+                    } else if (text.includes(':') && !text.includes('::')) {
+                        let parts = text.split(':');
+                        picker = parts[0].trim();
+                        text = parts.slice(1).join(':').trim();
+                    }
+                }
+
+                let hasSplit = text.includes('::');
+                let entity = '';
+                let play = text;
+                if (hasSplit) {
+                    let parts = text.split('::');
+                    entity = parts[0].trim();
+                    play = parts.slice(1).join('::').trim();
+                }
+
+                return { raw: rawLeg.trim(), isChecked, rawBody, picker, odds, text, entity, play, hasSplit };
+            });
+        }
+
+        async function postToSheet(payload) {
+            const res = await fetch(WEB_APP_URL, {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            });
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                console.error("Non-JSON response from Google Apps Script:", text);
+                let snippet = text.replace(/<[^>]*>?/gm, '').trim().substring(0, 120);
+                throw new Error("Google Script Error: " + (snippet || "Invalid response format."));
+            }
+        }
+
+        function calcProfit(wager, odds) {
+            let w = parseFloat(wager);
+            let o = parseFloat(odds);
+            if (isNaN(w) || isNaN(o) || o === 0) return 0;
+            return o > 0 ? w * (o / 100) : w / (Math.abs(o) / 100);
+        }
+
+        function buildWheelHtml(pct, ringColor, label) {
+            return `
+            <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
+                <div style="width:16px; height:16px; border-radius:50%; background:conic-gradient(${ringColor} ${pct}%, var(--input-bg) 0); border: 1px solid var(--input-border); display:flex; justify-content:center; align-items:center;">
+                    <div style="width:10px; height:10px; background:var(--panel-bg); border-radius:50%;"></div>
+                </div>
+                <span style="font-size:10px; font-weight:bold; color:var(--text-main); opacity:0.9;">${label}</span>
+            </div>`;
+        }
 
         window.onload = function() {
             if (localStorage.getItem('theme') === 'light') { 
@@ -590,7 +701,7 @@
             document.getElementById('gameLinkList').innerHTML = '<div style="text-align:center; padding:20px; font-weight:bold; color:var(--text-label);">Fetching Games...</div>';
             document.getElementById('linkerSearchInput').value = '';
 
-            let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sport]}/scoreboard?dates=${dateStr}&limit=500`;
+            let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sport].api}/scoreboard?dates=${dateStr}&limit=500`;
             if (sport === 'NCAAB') url += '&groups=50';
             if (sport === 'NCAAF') url += '&groups=80';
 
@@ -771,11 +882,7 @@ let autoSettlingKeys = new Set();
             let key = expectedKey || getBetIdentityKey(bet);
             if (autoSettlingKeys.has(key)) return;
 
-            let cleanDet = (bet.details || '')
-                .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
-                .replace(/\|TAGS:[^|]+\|/g, '')
-                .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
-                .trim().toLowerCase();
+            let cleanDet = parseBetMeta(bet.details).cleanDetails.toLowerCase();
 
             let is1H = /\b(1h|1st half|first half)\b/i.test(cleanDet);
 
@@ -848,11 +955,7 @@ let autoSettlingKeys = new Set();
                 }
             }
 
-            fetch(WEB_APP_URL, {
-                method: 'POST',
-                body: JSON.stringify({ action: 'edit', old: liveBet, new: payload })
-            })
-            .then(r => r.json())
+            postToSheet({ action: 'edit', old: liveBet, new: payload })
             .then(() => {
                 clearTimeout(window.autoSettleTimer);
                 window.autoSettleTimer = setTimeout(() => {
@@ -1016,7 +1119,7 @@ let autoSettlingKeys = new Set();
 
             // Total
             let ouMatch = cleanPlay.match(/\b(o|u|over|under)\s*(\d+(\.\d+)?)\b/i);
-            if (ouMatch && !/pts|reb|ast|yds|rec|td|sog|3pm|hit|run|rbi|hrr|goal|assist|point/i.test(cleanPlay)) {
+            if (ouMatch && !/\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hits?|runs?|rbis?|hrr|hr|hrs|goals?|atg|strikeouts?)\b/i.test(cleanPlay)) {
                 let isUnder = ouMatch[1].startsWith('u');
                 let target = parseFloat(ouMatch[2]);
                 let total = hScore + aScore;
@@ -1051,16 +1154,8 @@ let autoSettlingKeys = new Set();
             let key = expectedKey || getBetIdentityKey(bet);
             if (autoSettlingKeys.has(key)) return;
 
-            let rawDet = bet.details || '';
-            let eIdMatch = rawDet.match(/\|ESPN:[A-Za-z0-9:,]+\|/g);
-            let tagMatch = rawDet.match(/\|TAGS:[^|]+\|/g);
-            let fbMatch = rawDet.match(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g);
-
-            let cleanDet = rawDet
-                .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
-                .replace(/\|TAGS:[^|]+\|/g, '')
-                .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
-                .trim();
+            let meta = parseBetMeta(bet.details);
+            let cleanDet = meta.cleanDetails;
 
             // 1. STRAIGHT PROP AUTO-SETTLE
             if (!bet.parlay && bet.betType === 'Prop' && matchedEntries.length === 1) {
@@ -1070,73 +1165,59 @@ let autoSettlingKeys = new Set();
                 if (!summary) return;
 
                 let res = gradePlayerProp(bet.team1, cleanDet, summary, entry.sport);
-                if (res) submitAutoSettle(idx, bet, res);
+                if (res) submitAutoSettle(idx, bet, res, undefined, key);
                 return;
             }
 
             // 2. PARLAY AUTO-SETTLE & LEG AUTO-CHECK
             if (bet.parlay && cleanDet.includes('~~')) {
-                let legs = cleanDet.split('~~');
                 let isSpawns = (bet.team1 || '').trim().toUpperCase() === 'SPAWNS';
+                let parsedLegs = parseParlayLegs(cleanDet, isSpawns);
                 let legsUpdated = false;
                 let anyLoss = false;
                 let allWin = true;
                 let anyPush = false;
 
-                let updatedLegs = legs.map(leg => {
-                    let isChecked = /^\s*\[\s*x\s*\]/i.test(leg);
-                    let rawLegBody = leg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                    let text = rawLegBody;
-
-                    if (isSpawns) {
-                        if (text.includes('|')) {
-                            let parts = text.split('|');
-                            text = parts.length >= 3 ? parts.slice(2).join('|').trim() : parts.slice(1).join('|').trim();
-                        } else if (text.includes(':') && !text.includes('::')) {
-                            text = text.split(':').slice(1).join(':').trim();
-                        }
+                let updatedLegs = parsedLegs.map(leg => {
+                    if (!leg.hasSplit) {
+                        if (!leg.isChecked) allWin = false;
+                        return leg.raw;
                     }
 
-                    if (!text.includes('::')) {
-                        if (!isChecked) allWin = false;
-                        return leg.trim();
-                    }
-
-                    let [entity, play] = text.split('::').map(s => s.trim());
                     let legRes = null;
 
                     for (let entry of matchedEntries) {
                         let ev = entry.event;
                         let sp = entry.sport;
-                        legRes = gradeTeamPlay(entity, play, ev, sp);
+                        legRes = gradeTeamPlay(leg.entity, leg.play, ev, sp);
                         if (!legRes && ev?.status?.type?.state === 'post') {
                             let summary = summariesByKey[`${sp}_${ev.id}`];
-                            if (summary) legRes = gradePlayerProp(entity, play, summary, sp);
+                            if (summary) legRes = gradePlayerProp(leg.entity, leg.play, summary, sp);
                         }
                         if (legRes) break;
                     }
 
                     if (legRes === 'W') {
-                        if (!isChecked) legsUpdated = true;
-                        return `[x] ${rawLegBody}`;
+                        if (!leg.isChecked) legsUpdated = true;
+                        return `[x] ${leg.rawBody}`;
                     } else if (legRes === 'L') {
                         anyLoss = true;
                         allWin = false;
-                        return `[ ] ${rawLegBody}`;
+                        return `[ ] ${leg.rawBody}`;
                     } else if (legRes === 'P') {
                         anyPush = true;
                         allWin = false;
-                        return leg.trim();
+                        return leg.raw;
                     } else {
-                        if (!isChecked) allWin = false;
-                        return leg.trim();
+                        if (!leg.isChecked) allWin = false;
+                        return leg.raw;
                     }
                 });
 
                 let rebuiltDet = updatedLegs.join(' ~~ ');
-                if (fbMatch) rebuiltDet += fbMatch.join('');
-                if (eIdMatch) rebuiltDet += ' ' + eIdMatch.join(' ');
-                if (tagMatch) rebuiltDet += ' ' + tagMatch.join(' ');
+                if (meta.fbToken) rebuiltDet += meta.fbToken;
+                if (meta.espnToken) rebuiltDet += ' ' + meta.espnToken;
+                if (meta.tagToken) rebuiltDet += ' ' + meta.tagToken;
 
                 if (anyLoss) {
                   submitAutoSettle(idx, bet, 'L', rebuiltDet, key);
@@ -1148,6 +1229,166 @@ let autoSettlingKeys = new Set();
             }
         }
 
+        function parsePropTarget(playStr, sport) {
+            let cleanPlay = (playStr || '').toLowerCase().trim();
+            if (!cleanPlay) return null;
+
+            // Guardrail: Explicitly skip 1st Touchdown props
+            if (/\b(1td|1st td|first td|first touchdown)\b/i.test(cleanPlay)) return null;
+
+            // 1. Over / Under (e.g., "o 24.5 pts", "under 6.5 reb")
+            let ouMatch = cleanPlay.match(/\b(o|u|over|under)\s*(\d+(?:\.\d+)?)\b/i);
+            if (ouMatch) {
+                let target = parseFloat(ouMatch[2]);
+                if (isNaN(target) || target <= 0) return null;
+                let isUnder = ouMatch[1].toLowerCase().startsWith('u');
+                return { target, isUnder, isPlus: false, displayTarget: (isUnder ? 'u' : 'o') + target };
+            }
+
+            // 2. Milestone plus (e.g., "25+ pts", "250+ pass yds", "3+ 3pm")
+            let plusMatch = cleanPlay.match(/\b(\d+(?:\.\d+)?)\+/);
+            if (plusMatch) {
+                let target = parseFloat(plusMatch[1]);
+                if (isNaN(target) || target <= 0) return null;
+                return { target, isUnder: false, isPlus: true, displayTarget: `${target}+` };
+            }
+
+            // 3. Anytime props without an explicit number (e.g., "ATD", "Anytime TD", "ATG", "HR")
+            if (/\b(atd|anytime|atg|hr|home run|td|tds|touchdowns?|goals?)\b/i.test(cleanPlay) ||
+                (sport === 'NHL' && /\b(assists?|ast|points?|pts)\b/i.test(cleanPlay))) {
+                return { target: 1, isUnder: false, isPlus: true, displayTarget: '1+' };
+            }
+
+            return null;
+        }
+
+        function doesStatMatchPropPlay(playStr, labelName, catName, sport) {
+            let play = (playStr || '').toLowerCase().trim();
+            let lbl = (labelName || '').toUpperCase();
+            let cat = (catName || '').toLowerCase();
+            if (!play || !lbl) return false;
+
+            // Guardrail: Explicitly skip 1st Touchdown props
+            if (/\b(1td|1st td|first td|first touchdown)\b/i.test(play)) return false;
+
+            let isPra = /\b(pra)\b|pts\s*\+\s*reb\s*\+\s*ast/i.test(play);
+            let isPr = !isPra && (/\b(pr)\b|pts\s*\+\s*reb\b/i.test(play));
+            let isPa = !isPra && (/\b(pa)\b|pts\s*\+\s*ast\b/i.test(play));
+            let isRa = !isPra && (/\b(ra)\b|reb\s*\+\s*ast\b/i.test(play));
+            let isHrr = /\b(hrr)\b/i.test(play);
+            let isRushRecYds = (/\b(rush|rushing)\b/i.test(play) && /\b(rec|receiving)\b/i.test(play) && !/\b(td|tds|touchdowns?)\b/i.test(play)) ||
+                               /\b(scrimmage|rush\+rec|rush\/rec)\b/i.test(play);
+
+            // Synthetic combo labels
+            if (lbl === 'PRA') return isPra;
+            if (lbl === 'PR') return isPr;
+            if (lbl === 'PA') return isPa;
+            if (lbl === 'RA') return isRa;
+            if (lbl === 'HRR') return isHrr;
+            if (lbl === 'RUSH_REC_YDS') return isRushRecYds;
+            if (lbl === 'ANYTIME_TD') {
+                return /\b(atd|anytime|td|tds|touchdowns?)\b/i.test(play) &&
+                       !/\b(pass|passing|rush|rushing|rec|receiving)\b/i.test(play);
+            }
+
+            // Do not match component stats when play asks for a combo stat
+            if (isPra || isPr || isPa || isRa || isHrr || isRushRecYds) return false;
+
+            if (sport === 'NFL' || sport === 'NCAAF') {
+                let isPass = /\b(pass|passing|py)\b/i.test(play);
+                let isRush = /\b(rush|rushing|ry)\b/i.test(play);
+                let isRec = /\b(rec|receiving|receptions?|catches)\b/i.test(play);
+                let isTD = /\b(atd|anytime|td|tds|touchdowns?)\b/i.test(play);
+                let isYds = /\b(yds|yards?)\b/i.test(play);
+
+                if (isTD) {
+                    if (isPass) return cat === 'passing' && lbl === 'TD';
+                    if (isRush) return cat === 'rushing' && lbl === 'TD';
+                    if (isRec) return cat === 'receiving' && lbl === 'TD';
+                    return (cat === 'rushing' || cat === 'receiving') && lbl === 'TD';
+                }
+                if (/\b(int|ints|interceptions?)\b/i.test(play)) {
+                    return lbl === 'INT' && (cat === 'passing' || cat === 'interceptions');
+                }
+                if (/\b(cmp|comp|completions?)\b/i.test(play)) {
+                    return cat === 'passing' && lbl === 'C/ATT';
+                }
+                if (/\b(car|carries)\b/i.test(play)) {
+                    return cat === 'rushing' && lbl === 'CAR';
+                }
+                if (/\b(tgt|tgts|targets?)\b/i.test(play)) {
+                    return cat === 'receiving' && lbl === 'TGTS';
+                }
+                if (/\b(sacks?)\b/i.test(play)) {
+                    return cat === 'defensive' && lbl === 'SACKS';
+                }
+                if (/\b(tkl|tackles?)\b/i.test(play)) {
+                    return cat === 'defensive' && lbl === 'TOT';
+                }
+                if (isPass) return cat === 'passing' && lbl === 'YDS';
+                if (isRush) return cat === 'rushing' && lbl === 'YDS';
+                if (/\b(receiving)\b/i.test(play) || (/\brec\b/i.test(play) && isYds)) {
+                    return cat === 'receiving' && lbl === 'YDS';
+                }
+                if (isRec) return cat === 'receiving' && lbl === 'REC';
+                if (isYds) return lbl === 'YDS' && (cat === 'passing' || cat === 'rushing' || cat === 'receiving');
+                return false;
+            }
+
+            if (sport === 'NBA' || sport === 'NCAAB') {
+                if (/\b(3pm|3pt|3s|threes?|3-pointers?)\b/i.test(play)) return lbl === '3PM' || lbl === '3PT';
+                if (/\b(pts|points?)\b/i.test(play)) return lbl === 'PTS';
+                if (/\b(reb|rebs|rebounds?)\b/i.test(play)) return lbl === 'REB';
+                if (/\b(ast|asts|assists?)\b/i.test(play)) return lbl === 'AST';
+                if (/\b(stl|stls|steals?)\b/i.test(play)) return lbl === 'STL';
+                if (/\b(blk|blks|blocks?)\b/i.test(play)) return lbl === 'BLK';
+                if (/\b(to|tos|turnovers?)\b/i.test(play)) return lbl === 'TO';
+                return false;
+            }
+
+            if (sport === 'NHL') {
+                if (/\b(atg|goals?)\b/i.test(play)) return lbl === 'G';
+                if (/\b(ast|asts|assists?)\b/i.test(play)) return lbl === 'A';
+                if (/\b(pts|points?)\b/i.test(play)) return lbl === 'PTS';
+                if (/\b(sog|shots?)\b/i.test(play)) return lbl === 'SOG';
+                if (/\b(blk|blks|blocks?)\b/i.test(play)) return lbl === 'BLK';
+                if (/\b(sv|saves?)\b/i.test(play)) return lbl === 'SV';
+                return false;
+            }
+
+            if (sport === 'MLB') {
+                if (/\b(hr|hrs|home runs?)\b/i.test(play)) return lbl === 'HR' && cat !== 'pitching';
+                if (/\b(rbi|rbis)\b/i.test(play)) return lbl === 'RBI';
+                if (/\b(er|earned runs?)\b/i.test(play)) return lbl === 'ER';
+                if (/\b(h|hits?)\b/i.test(play)) return lbl === 'H' && cat !== 'pitching';
+                if (/\b(runs?)\b/i.test(play)) return lbl === 'R' && cat !== 'pitching';
+                if (/\b(so|k|ks|strikeouts?)\b/i.test(play)) return (lbl === 'K' || lbl === 'SO');
+                if (/\b(bb|walks?)\b/i.test(play)) return lbl === 'BB';
+                if (/\b(ip|innings?)\b/i.test(play)) return lbl === 'IP';
+                return false;
+            }
+
+            if (/\b(yds|yards?)\b/i.test(play) && lbl.includes('YDS')) return true;
+            if (/\b(pts|points?)\b/i.test(play) && lbl === 'PTS') return true;
+            if (/\b(reb|rebs|rebounds?)\b/i.test(play) && lbl === 'REB') return true;
+            if (/\b(ast|asts|assists?)\b/i.test(play) && lbl === 'AST') return true;
+            if (/\b(goals?)\b/i.test(play) && lbl === 'G') return true;
+            return false;
+        }
+
+        function isAthleteMatch(athleteObj, entityStr) {
+            let target = (entityStr || '').toLowerCase().trim();
+            if (target.length < 4) return false;
+            let aName = (athleteObj?.athlete?.displayName || '').toLowerCase();
+            let sName = (athleteObj?.athlete?.shortName || '').toLowerCase();
+            if (aName === target || sName === target) return true;
+            if (aName.length > 3 && target.includes(aName)) return true;
+            if (sName.length > 3 && target.includes(sName)) return true;
+            let escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            let re = new RegExp(`\\b${escaped}\\b`, 'i');
+            return (aName.length > 3 && re.test(aName)) || (sName.length > 3 && re.test(sName));
+        }
+
         function fetchLiveScores(pendingItems) {
             let fetchMap = {};
             const gen = betsDataGeneration;
@@ -1155,8 +1396,8 @@ let autoSettlingKeys = new Set();
             pendingItems.forEach(item => {
                 if (!item.bet || !item.bet.date) return;
                 let dStr = item.bet.date.replace(/-/g, '');
-                let espnMatch = (item.bet.details || '').match(/\|ESPN:([A-Za-z0-9:,]+)\|/);
-                let links = espnMatch ? parseEspnLinks(espnMatch[1], item.bet.sport) : [];
+                let espnRaw = parseBetMeta(item.bet.details).espnRaw;
+                let links = espnRaw ? parseEspnLinks(espnRaw, item.bet.sport) : [];
 
                 if (links.length > 0) {
                     links.forEach(l => {
@@ -1170,7 +1411,7 @@ let autoSettlingKeys = new Set();
 
             let eventsByKey = {};
             let fetchPromises = Object.entries(fetchMap).map(([key, req]) => {
-                let urlSlug = espnSportMap[req.sport];
+                let urlSlug = espnSportMap[req.sport].api;
                 let url = `https://site.api.espn.com/apis/site/v2/sports/${urlSlug}/scoreboard?dates=${req.dateStr}&limit=500`;
                 if (req.sport === 'NCAAB') url += '&groups=50';
                 if (req.sport === 'NCAAF') url += '&groups=80';
@@ -1246,9 +1487,7 @@ let autoSettlingKeys = new Set();
                                 let matchedEvent = entry.event;
                                 let evSport = entry.sport;
 
-                                let displayUrlSlug = espnSportMap[evSport].split('/')[1];
-                                if (evSport === 'NCAAF') displayUrlSlug = 'college-football';
-                                if (evSport === 'NCAAB') displayUrlSlug = 'mens-college-basketball';
+                                let displayUrlSlug = espnSportMap[evSport].web;
 
                                 let evTime = new Date(matchedEvent.date).getTime();
                                 if (!earliestTime || evTime < earliestTime) earliestTime = evTime;
@@ -1357,7 +1596,7 @@ let autoSettlingKeys = new Set();
 
                                 // --- FETCH PLAYER STATS & HYBRID WHEEL ---
                                 if (isLive || isPost) {
-                                    let summaryUrl = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[evSport]}/summary?event=${matchedEvent.id}`;
+                                    let summaryUrl = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[evSport].api}/summary?event=${matchedEvent.id}`;
                                     fetch(summaryUrl).then(r => r.json()).then(summaryData => {
                                         if (gen !== betsDataGeneration) return;
                                         if (!window._liveSummaries) window._liveSummaries = {};
@@ -1366,55 +1605,42 @@ let autoSettlingKeys = new Set();
                                             evaluatePropOrParlay(idx, matchedEntries, window._liveSummaries, cardKey);
                                         }
 
-                                        let targetNames = [t1, t2].filter(t => t);
+                                        let currentBetObj = resolveLiveBetByIdx(idx, cardKey) || rawBetsData[idx];
+                                        let isParlay = !!(currentBetObj && currentBetObj.parlay);
+                                        let isStraightProp = !!(currentBetObj && !currentBetObj.parlay && currentBetObj.betType === 'Prop');
+                                        let isSpawns = (card.getAttribute('data-team1') || '').trim().toUpperCase() === 'SPAWNS';
+
+                                        let rawBetDet = (currentBetObj && currentBetObj.details) ? currentBetObj.details : '';
+                                        let strippedBetDet = parseBetMeta(rawBetDet).cleanDetails;
+
                                         let detailsEl = card.querySelector('.bet-card-details:nth-child(3)');
-                                        let cleanDetails = detailsEl ? detailsEl.textContent.toLowerCase() : '';
+                                        let cleanDetails = (strippedBetDet || (detailsEl ? detailsEl.textContent : '')).toLowerCase().trim();
 
-                                        if (detailsEl) {
-                                            targetNames.push(...cleanDetails.split(/~~|,|\n|\+/).map(s => {
-                                                let cleanName = s.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                                                let isSpawns = (card.getAttribute('data-team1') || '').trim().toUpperCase() === 'SPAWNS';
-                                                if (isSpawns) {
-                                                    if (cleanName.includes('|')) {
-                                                        let parts = cleanName.split('|');
-                                                        if (parts.length >= 3) cleanName = parts.slice(2).join('|').trim();
-                                                        else cleanName = parts.slice(1).join('|').trim();
-                                                    } else if (cleanName.includes(':') && !cleanName.includes('::')) {
-                                                        cleanName = cleanName.split(':').slice(1).join(':').trim();
-                                                    }
-                                                }
-                                                if (cleanName.includes('::')) {
-                                                    cleanName = cleanName.split('::')[0].trim();
-                                                }
-                                                return cleanName;
-                                            }));
-                                        }
+                                        let parsedLegs = (isParlay && strippedBetDet)
+                                            ? parseParlayLegs(strippedBetDet, isSpawns)
+                                                .filter(l => l.rawBody)
+                                                .map(l => ({ entity: l.hasSplit ? l.entity : l.text, play: l.play, hasSplit: l.hasSplit }))
+                                            : [];
 
-                                        // Scope wheels to the matching leg for parlays
-                                        let wheelDetails = cleanDetails;
-                                        let wheelTeam = t1;
-                                        let currentBetObj = rawBetsData[idx];
-                                        if (currentBetObj && currentBetObj.parlay && currentBetObj.details && currentBetObj.details.includes('~~')) {
-                                            let rawLegs = currentBetObj.details
-                                                .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
-                                                .replace(/\|TAGS:[^|]+\|/g, '')
-                                                .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
-                                                .trim().split('~~');
-                                            let matchedLeg = rawLegs.map(l => {
-                                                let txt = l.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                                                if ((currentBetObj.team1 || '').trim().toUpperCase() === 'SPAWNS') {
-                                                    if (txt.includes('|')) {
-                                                        let p = txt.split('|');
-                                                        txt = p.length >= 3 ? p.slice(2).join('|').trim() : p.slice(1).join('|').trim();
-                                                    } else if (txt.includes(':') && !txt.includes('::')) {
-                                                        txt = txt.split(':').slice(1).join(':').trim();
-                                                    }
-                                                }
-                                                if (!txt.includes('::')) return null;
-                                                let parts = txt.split('::');
-                                                return { entity: parts[0].trim(), play: parts.slice(1).join('::').trim() };
-                                            }).find(leg => leg && (isTeamMatch(home?.team, leg.entity) || isTeamMatch(away?.team, leg.entity)));
+                                        let propLegs = isParlay
+                                            ? parsedLegs
+                                            : [
+                                                ...(t1 ? [{ entity: t1, play: cleanDetails }] : []),
+                                                ...(t2 && t2 !== t1 ? [{ entity: t2, play: cleanDetails }] : []),
+                                                ...(!t1 && !t2 && cleanDetails ? [{ entity: cleanDetails, play: cleanDetails }] : [])
+                                            ];
 
+                                        let propKeywordRegex = /\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|anytime|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hrr|hr|hrs|home runs?|rbi|rbis|hits?|strikeouts?|ks?|so|pass|passing|rush|rushing|atg|steals?|stl|blocks?|blk|turnovers?|sacks?|tackles?|tkl|carries|int|ints|interceptions?)\b/i;
+
+                                        // Scope team wheels to the matching non-prop leg for parlays
+                                        let wheelDetails = isStraightProp ? '' : cleanDetails;
+                                        let wheelTeam = isStraightProp ? '' : t1;
+                                        if (isParlay) {
+                                            let matchedLeg = parsedLegs.find(leg =>
+                                                leg.hasSplit &&
+                                                !propKeywordRegex.test(leg.play) &&
+                                                (isTeamMatch(home?.team, leg.entity) || isTeamMatch(away?.team, leg.entity))
+                                            );
                                             if (matchedLeg) {
                                                 wheelTeam = matchedLeg.entity.toLowerCase();
                                                 wheelDetails = matchedLeg.play.toLowerCase();
@@ -1437,21 +1663,10 @@ let autoSettlingKeys = new Set();
                                             if (betOnHome !== betOnAway) {
                                                 let prob = betOnHome ? homeProb : awayProb;
                                                 let ringColor = prob >= 50 ? 'var(--win-text)' : 'var(--loss-text)';
-                                                winProbHtml = `
-                                                <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
-                                                    <div style="width:16px; height:16px; border-radius:50%; background:conic-gradient(${ringColor} ${prob}%, var(--input-bg) 0); border: 1px solid var(--input-border); display:flex; justify-content:center; align-items:center;">
-                                                        <div style="width:10px; height:10px; background:var(--panel-bg); border-radius:50%;"></div>
-                                                    </div>
-                                                    <span style="font-size:10px; font-weight:bold; color:var(--text-main); opacity:0.9;">Live Win Prob: ${prob.toFixed(1)}%</span>
-                                                </div>`;
+                                                winProbHtml = buildWheelHtml(prob, ringColor, `Live Win Prob: ${prob.toFixed(1)}%`);
                                             }
                                         }
 
-                                        // Pace Wheel Logic (Props)
-                                        let paceHtml = '';
-                                        let targetNum = null;
-                                        let lineMatch = cleanDetails.match(/(?:o|u|over|under)?\s*(\d+(\.\d+)?)/i);
-                                        if (lineMatch) targetNum = parseFloat(lineMatch[1]);
                                         let is1HBet = /\b(1h|1st half|first half)\b/i.test(wheelDetails);
                                         let fhData = is1HBet ? get1HData(matchedEvent, evSport, home, away) : null;
                                         let wheelHomeScore = fhData ? fhData.hScore : (parseInt(home?.score) || 0);
@@ -1461,7 +1676,7 @@ let autoSettlingKeys = new Set();
                                         // Game Total (Over/Under) Wheel Logic
                                         let totalWheelHtml = '';
                                         let ouMatch = wheelDetails.match(/\b(o|u|over|under)\s*(\d+(\.\d+)?)\b/i);
-                                        if (ouMatch && home && away && !/pts|reb|ast|yds|rec|td|sog|3pm/i.test(wheelDetails)) {
+                                        if (ouMatch && home && away && !isStraightProp && !propKeywordRegex.test(wheelDetails)) {
                                             let isUnder = ouMatch[1].toLowerCase().startsWith('u');
                                             let targetTotal = parseFloat(ouMatch[2]);
                                             let currentTotal = wheelHomeScore + wheelAwayScore;
@@ -1477,13 +1692,7 @@ let autoSettlingKeys = new Set();
                                             let label = isUnder
                                                 ? `${wheelPrefix}Total: ${currentTotal} / u${targetTotal} (${Math.max(0, targetTotal - currentTotal).toFixed(1)} left)`
                                                 : `${wheelPrefix}Total: ${currentTotal} / o${targetTotal} (${Math.round(pct)}%)`;
-                                            totalWheelHtml = `
-                                            <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
-                                                <div style="width:16px; height:16px; border-radius:50%; background:conic-gradient(${ringColor} ${pct}%, var(--input-bg) 0); border: 1px solid var(--input-border); display:flex; justify-content:center; align-items:center;">
-                                                    <div style="width:10px; height:10px; background:var(--panel-bg); border-radius:50%;"></div>
-                                                </div>
-                                                <span style="font-size:10px; font-weight:bold; color:var(--text-main); opacity:0.9;">${label}</span>
-                                            </div>`;
+                                            totalWheelHtml = buildWheelHtml(pct, ringColor, label);
                                         }
 
                                         // Spread Cover Wheel Logic
@@ -1503,61 +1712,120 @@ let autoSettlingKeys = new Set();
                                             let statusWord = margin > 0 ? 'Covering' : (margin === 0 ? 'Push' : 'Behind');
                                             let marginDisplay = (margin > 0 ? '+' : '') + Number(margin.toFixed(1));
 
-                                            spreadWheelHtml = `
-                                            <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
-                                                <div style="width:16px; height:16px; border-radius:50%; background:conic-gradient(${ringColor} ${pct}%, var(--input-bg) 0); border: 1px solid var(--input-border); display:flex; justify-content:center; align-items:center;">
-                                                    <div style="width:10px; height:10px; background:var(--panel-bg); border-radius:50%;"></div>
-                                                </div>
-                                                <span style="font-size:10px; font-weight:bold; color:var(--text-main); opacity:0.9;">${wheelPrefix}Spread (${spreadMatch[1]}): ${statusWord} (${marginDisplay})</span>
-                                            </div>`;
+                                            spreadWheelHtml = buildWheelHtml(pct, ringColor, `${wheelPrefix}Spread (${spreadMatch[1]}): ${statusWord} (${marginDisplay})`);
                                         }
 
-                                        // Smart Parser: Determine Categories
+                                        // Smart Parser: Determine Categories (word boundaries on play text so player names don't falsely filter)
                                         let targetCategories = [];
                                         if (evSport === 'NFL' || evSport === 'NCAAF') {
-                                            if (/pass|py|cmp|att|int/i.test(cleanDetails)) targetCategories.push('passing');
-                                            if (/rush|ry|car/i.test(cleanDetails)) targetCategories.push('rushing');
-                                            if (/rec|reception|tgt/i.test(cleanDetails)) targetCategories.push('receiving');
-                                            if (/sack|tkl|tackle|def/i.test(cleanDetails)) targetCategories.push('defensive');
-                                            if (/kicking|fg|pat/i.test(cleanDetails)) targetCategories.push('kicking');
+                                            let playTexts = propLegs.map(l => l.play).filter(Boolean);
+                                            let catSource = playTexts.length > 0 ? playTexts.join(' ') : cleanDetails;
+
+                                            if (/\b(pass|passing|py|cmp|comp|completions?|att|int|ints|interceptions?)\b/i.test(catSource)) targetCategories.push('passing');
+                                            if (/\b(rush|rushing|ry|car|carries)\b/i.test(catSource)) targetCategories.push('rushing');
+                                            if (/\b(rec|receiving|receptions?|catches|tgt|tgts|targets?)\b/i.test(catSource)) targetCategories.push('receiving');
+                                            if (/\b(sack|sacks|tkl|tackles?|def|defensive)\b/i.test(catSource)) targetCategories.push('defensive');
+                                            if (/\b(kicking|fg|fgs|pat|pats)\b/i.test(catSource)) targetCategories.push('kicking');
+
+                                            let hasUnspecifiedSkillLeg = playTexts.some(p => {
+                                                let hasSpecific = /\b(pass|passing|py|rush|rushing|ry|rec|receiving|receptions?|catches|sack|sacks|tkl|tackles?|kicking|fg|pat)\b/i.test(p);
+                                                let isSkill = /\b(atd|anytime|td|tds|touchdowns?|yds|yards?|scrimmage)\b/i.test(p);
+                                                return isSkill && !hasSpecific;
+                                            });
+                                            if (hasUnspecifiedSkillLeg) {
+                                                if (!targetCategories.includes('rushing')) targetCategories.push('rushing');
+                                                if (!targetCategories.includes('receiving')) targetCategories.push('receiving');
+                                            }
 
                                             if (targetCategories.length === 0) targetCategories = ['passing', 'rushing', 'receiving'];
                                         }
 
+                                        let matchTargets = isParlay
+                                            ? parsedLegs.map(l => l.entity)
+                                            : [t1, t2, cleanDetails].filter(Boolean);
+
                                         let foundStatsObj = {};
+                                        let athleteStatStore = {};
 
                                         if (summaryData.boxscore && summaryData.boxscore.players) {
                                             summaryData.boxscore.players.forEach(teamBox => {
                                                 if (teamBox.statistics) {
                                                     teamBox.statistics.forEach(statCategory => {
-                                                        let catName = statCategory.name;
-                                                        if (targetCategories.length > 0 && !targetCategories.includes(catName)) return;
+                                                        let catName = (statCategory.name || '').toLowerCase();
+                                                        let includeForDisplay = targetCategories.length === 0 || targetCategories.includes(catName);
 
                                                         if (statCategory.athletes) {
                                                             statCategory.athletes.forEach(athleteObj => {
-                                                                let aName = (athleteObj.athlete.displayName || '').toLowerCase();
-                                                                let sName = (athleteObj.athlete.shortName || '').toLowerCase();
-
-                                                                let isTarget = targetNames.some(target => {
-                                                                    if (target.length < 4) return false;
-                                                                    return (aName.length > 3 && target.includes(aName)) ||
-                                                                           (sName.length > 3 && target.includes(sName)) ||
-                                                                           (aName === target || sName === target);
-                                                                });
+                                                                let isTarget = matchTargets.some(target => isAthleteMatch(athleteObj, target));
 
                                                                 if (isTarget && athleteObj.stats) {
-                                                                    if (!foundStatsObj[athleteObj.athlete.id]) {
-                                                                        foundStatsObj[athleteObj.athlete.id] = { name: athleteObj.athlete.displayName, statsList: [] };
+                                                                    let athId = athleteObj.athlete.id;
+                                                                    if (!athleteStatStore[athId]) {
+                                                                        athleteStatStore[athId] = {
+                                                                            athleteObj,
+                                                                            name: athleteObj.athlete.displayName,
+                                                                            shortName: athleteObj.athlete.shortName || athleteObj.athlete.displayName,
+                                                                            entries: [],
+                                                                            byKey: {}
+                                                                        };
                                                                     }
 
                                                                     let labels = statCategory.labels || [];
                                                                     let stats = athleteObj.stats;
 
+                                                                    // Store all numeric stats for per-player, per-leg pace wheel matching
+                                                                    labels.forEach((rawLabel, i) => {
+                                                                        let labelName = (rawLabel || '').toUpperCase();
+                                                                        let valStr = stats[i];
+                                                                        if (valStr === undefined || valStr === null || valStr === '' || valStr === '-' || valStr === '--') return;
+
+                                                                        let valNum;
+                                                                        let statDisplayLabel = labelName;
+                                                                        if (labelName === '3PT' && String(valStr).includes('-')) {
+                                                                            valNum = parseFloat(String(valStr).split('-')[0]);
+                                                                            statDisplayLabel = '3PM';
+                                                                        } else if (labelName === 'C/ATT' && String(valStr).includes('/')) {
+                                                                            valNum = parseFloat(String(valStr).split('/')[0]);
+                                                                            statDisplayLabel = 'CMP';
+                                                                        } else {
+                                                                            valNum = parseFloat(valStr);
+                                                                        }
+                                                                        if (isNaN(valNum)) return;
+
+                                                                        if (labelName === 'YDS') {
+                                                                            if (catName === 'passing') statDisplayLabel = 'Pass YDS';
+                                                                            else if (catName === 'rushing') statDisplayLabel = 'Rush YDS';
+                                                                            else if (catName === 'receiving') statDisplayLabel = 'Rec YDS';
+                                                                        } else if (labelName === 'TD') {
+                                                                            if (catName === 'passing') statDisplayLabel = 'Pass TD';
+                                                                            else if (catName === 'rushing') statDisplayLabel = 'Rush TD';
+                                                                            else if (catName === 'receiving') statDisplayLabel = 'Rec TD';
+                                                                        }
+
+                                                                        let entryObj = { catName, labelName, displayLabel: statDisplayLabel, valNum };
+                                                                        if (evSport === 'MLB' && catName === 'pitching' && (labelName === 'K' || labelName === 'SO')) {
+                                                                            athleteStatStore[athId].entries.unshift(entryObj);
+                                                                        } else {
+                                                                            athleteStatStore[athId].entries.push(entryObj);
+                                                                        }
+
+                                                                        if (catName) athleteStatStore[athId].byKey[`${catName}:${labelName}`] = valNum;
+                                                                        if (catName !== 'pitching' || !(labelName in athleteStatStore[athId].byKey)) {
+                                                                            athleteStatStore[athId].byKey[labelName] = valNum;
+                                                                        }
+                                                                    });
+
+                                                                    if (!includeForDisplay) return;
+
+                                                                    if (!foundStatsObj[athId]) {
+                                                                        foundStatsObj[athId] = { name: athleteObj.athlete.displayName, statsList: [] };
+                                                                    }
+
                                                                     let keysToExtract = [];
                                                                     if (catName === 'passing') keysToExtract = ['C/ATT', 'YDS', 'TD', 'INT'];
                                                                     else if (catName === 'rushing') keysToExtract = ['CAR', 'YDS', 'TD'];
                                                                     else if (catName === 'receiving') keysToExtract = ['REC', 'YDS', 'TD', 'TGTS'];
-                                                                    else if (evSport === 'NBA' || evSport === 'NCAAB') keysToExtract = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', '3PM'];
+                                                                    else if (evSport === 'NBA' || evSport === 'NCAAB') keysToExtract = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', '3PT', '3PM'];
                                                                     else if (evSport === 'MLB') keysToExtract = ['H', 'HR', 'RBI', 'BB', 'IP', 'ER', 'K', 'SO'];
                                                                     else if (evSport === 'NHL') keysToExtract = ['G', 'A', 'PTS', 'SOG', 'BLK'];
 
@@ -1571,48 +1839,27 @@ let autoSettlingKeys = new Set();
                                                                     let displayStats = [];
                                                                     keyIndices.forEach(ki => {
                                                                         let valStr = stats[ki];
-                                                                        let valNum = parseFloat(valStr);
+                                                                        let labelName = (labels[ki] || '').toUpperCase();
 
-                                                                        if (valStr && valStr !== '0' && valStr !== '0.0' && valStr !== '-') {
-                                                                            let labelName = labels[ki].toUpperCase();
+                                                                        if (labelName === '3PT' && String(valStr).includes('-')) {
+                                                                            let made3 = parseFloat(String(valStr).split('-')[0]);
+                                                                            if (!isNaN(made3) && made3 > 0) displayStats.push(`${valStr} 3PT`);
+                                                                            return;
+                                                                        }
+
+                                                                        if (valStr && valStr !== '0' && valStr !== '0.0' && valStr !== '-' && valStr !== '--') {
                                                                             let displayLabel = labelName;
-
                                                                             if (displayLabel === 'YDS') {
                                                                                 if (catName === 'passing') displayLabel = 'Pass YDS';
                                                                                 if (catName === 'rushing') displayLabel = 'Rush YDS';
                                                                                 if (catName === 'receiving') displayLabel = 'Rec YDS';
                                                                             }
                                                                             displayStats.push(`${valStr} ${displayLabel}`);
-
-                                                                            if (targetNum && !paceHtml && !isNaN(valNum)) {
-                                                                                let isMatch = false;
-                                                                                if ((cleanDetails.includes('yds') || cleanDetails.includes('yards')) && labelName.includes('YDS')) isMatch = true;
-                                                                                else if ((cleanDetails.includes('rec') || cleanDetails.includes('reception')) && labelName === 'REC') isMatch = true;
-                                                                                else if ((cleanDetails.includes('pts') || cleanDetails.includes('points')) && labelName === 'PTS') isMatch = true;
-                                                                                else if ((cleanDetails.includes('reb') || cleanDetails.includes('rebound')) && labelName === 'REB') isMatch = true;
-                                                                                else if ((cleanDetails.includes('ast') || cleanDetails.includes('assist')) && labelName === 'AST') isMatch = true;
-                                                                                else if ((cleanDetails.includes('3pm') || cleanDetails.includes('threes')) && labelName === '3PM') isMatch = true;
-                                                                                else if ((cleanDetails.includes('td') || cleanDetails.includes('touchdown')) && labelName === 'TD') isMatch = true;
-                                                                                else if ((cleanDetails.includes('h') || cleanDetails.includes('hit')) && labelName === 'H') isMatch = true;
-                                                                                else if ((cleanDetails.includes('k') || cleanDetails.includes('so') || cleanDetails.includes('strikeout')) && (labelName === 'K' || labelName === 'SO')) isMatch = true;
-
-                                                                                if (isMatch) {
-                                                                                    let pct = Math.min((valNum / targetNum) * 100, 100);
-                                                                                    let ringColor = pct >= 100 ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)');
-                                                                                    paceHtml = `
-                                                                                    <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
-                                                                                        <div style="width:16px; height:16px; border-radius:50%; background:conic-gradient(${ringColor} ${pct}%, var(--input-bg) 0); border: 1px solid var(--input-border); display:flex; justify-content:center; align-items:center;">
-                                                                                            <div style="width:10px; height:10px; background:var(--panel-bg); border-radius:50%;"></div>
-                                                                                        </div>
-                                                                                        <span style="font-size:10px; font-weight:bold; color:var(--text-main); opacity:0.9;">Pace: ${valNum} / ${targetNum} ${displayLabel} (${Math.round(pct)}%)</span>
-                                                                                    </div>`;
-                                                                                }
-                                                                            }
                                                                         }
                                                                     });
 
                                                                     if (displayStats.length > 0) {
-                                                                        foundStatsObj[athleteObj.athlete.id].statsList.push(...displayStats);
+                                                                        foundStatsObj[athId].statsList.push(...displayStats);
                                                                     }
                                                                 }
                                                             });
@@ -1621,6 +1868,74 @@ let autoSettlingKeys = new Set();
                                                 }
                                             });
                                         }
+
+                                        // Compute synthetic combo stats per matched athlete
+                                        let matchedAthletes = Object.values(athleteStatStore);
+                                        matchedAthletes.forEach(ath => {
+                                            let bk = ath.byKey;
+                                            let combos = [];
+                                            if (evSport === 'NFL' || evSport === 'NCAAF') {
+                                                let hasSkill = ('rushing:YDS' in bk) || ('rushing:TD' in bk) || ('receiving:YDS' in bk) || ('receiving:TD' in bk);
+                                                if (hasSkill) {
+                                                    combos.push({ catName: '', labelName: 'ANYTIME_TD', displayLabel: 'TD', valNum: (bk['rushing:TD'] || 0) + (bk['receiving:TD'] || 0) });
+                                                    combos.push({ catName: '', labelName: 'RUSH_REC_YDS', displayLabel: 'Rush+Rec YDS', valNum: (bk['rushing:YDS'] || 0) + (bk['receiving:YDS'] || 0) });
+                                                }
+                                            } else if (evSport === 'NBA' || evSport === 'NCAAB') {
+                                                if (('PTS' in bk) || ('REB' in bk) || ('AST' in bk)) {
+                                                    combos.push({ catName: '', labelName: 'PRA', displayLabel: 'PRA', valNum: (bk['PTS'] || 0) + (bk['REB'] || 0) + (bk['AST'] || 0) });
+                                                    combos.push({ catName: '', labelName: 'PR', displayLabel: 'P+R', valNum: (bk['PTS'] || 0) + (bk['REB'] || 0) });
+                                                    combos.push({ catName: '', labelName: 'PA', displayLabel: 'P+A', valNum: (bk['PTS'] || 0) + (bk['AST'] || 0) });
+                                                    combos.push({ catName: '', labelName: 'RA', displayLabel: 'R+A', valNum: (bk['REB'] || 0) + (bk['AST'] || 0) });
+                                                }
+                                            } else if (evSport === 'MLB') {
+                                                if (('batting:H' in bk) || ('batting:R' in bk) || ('batting:RBI' in bk) || ('H' in bk) || ('R' in bk) || ('RBI' in bk)) {
+                                                    let hVal = bk['batting:H'] ?? bk['H'] ?? 0;
+                                                    let rVal = bk['batting:R'] ?? bk['R'] ?? 0;
+                                                    let rbiVal = bk['batting:RBI'] ?? bk['RBI'] ?? 0;
+                                                    combos.push({ catName: '', labelName: 'HRR', displayLabel: 'H+R+RBI', valNum: hVal + rVal + rbiVal });
+                                                }
+                                            }
+                                            if (combos.length > 0) ath.entries.unshift(...combos);
+                                        });
+
+                                        // Per-player, per-leg Pace Wheel Logic
+                                        let paceWheels = [];
+                                        let legsForPace = propLegs;
+                                        if (!isParlay && matchedAthletes.length > 0 && !legsForPace.some(leg => matchedAthletes.some(a => isAthleteMatch(a.athleteObj, leg.entity)))) {
+                                            legsForPace = [{ entity: cleanDetails, play: cleanDetails }];
+                                        }
+
+                                        legsForPace.forEach(leg => {
+                                            let targetInfo = parsePropTarget(leg.play, evSport);
+                                            if (!targetInfo) return;
+
+                                            let matchedAth = matchedAthletes.find(a => isAthleteMatch(a.athleteObj, leg.entity));
+                                            if (!matchedAth) return;
+
+                                            let matchedStat = matchedAth.entries.find(st => doesStatMatchPropPlay(leg.play, st.labelName, st.catName, evSport));
+                                            if (!matchedStat) return;
+
+                                            let valNum = matchedStat.valNum;
+                                            let pct = Math.min((valNum / targetInfo.target) * 100, 100);
+                                            let ringColor = '';
+                                            let label = '';
+                                            let prefix = isParlay ? `${matchedAth.shortName}: ` : 'Pace: ';
+
+                                            if (targetInfo.isUnder) {
+                                                let isLost = valNum > targetInfo.target;
+                                                ringColor = isLost ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)');
+                                                let leftStr = Math.max(0, targetInfo.target - valNum).toFixed(1).replace(/\.0$/, '');
+                                                label = `${prefix}${valNum} / ${targetInfo.displayTarget} ${matchedStat.displayLabel} (${leftStr} left)`;
+                                            } else {
+                                                let isHit = targetInfo.isPlus ? (valNum >= targetInfo.target) : (valNum > targetInfo.target);
+                                                ringColor = isHit ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)');
+                                                label = `${prefix}${valNum} / ${targetInfo.displayTarget} ${matchedStat.displayLabel} (${Math.round(pct)}%)`;
+                                            }
+
+                                            paceWheels.push(buildWheelHtml(pct, ringColor, label));
+                                        });
+
+                                        let paceHtml = paceWheels.join('');
 
                                         let combinedStatsHtml = [];
                                         Object.values(foundStatsObj).forEach(p => {
@@ -1637,8 +1952,9 @@ let autoSettlingKeys = new Set();
                                             lineDiv.appendChild(statDiv);
                                         }
 
-                                        // Render Hybrid Wheel (Pace overrides Win Prob)
-                                        let finalWheelHtml = paceHtml || totalWheelHtml || spreadWheelHtml || winProbHtml;
+                                        // Render Hybrid Wheel (Team wheel + per-leg pace wheels for parlays; pace overrides for straight bets)
+                                        let teamWheelHtml = totalWheelHtml || spreadWheelHtml || winProbHtml;
+                                        let finalWheelHtml = isParlay ? (teamWheelHtml + paceHtml) : (paceHtml || teamWheelHtml);
                                         if (finalWheelHtml && (isLive || isPost)) {
                                             let wheelDiv = document.createElement('div');
                                             wheelDiv.innerHTML = finalWheelHtml;
@@ -1664,7 +1980,6 @@ let autoSettlingKeys = new Set();
                         return tA - tB;
                     });
                     cards.forEach(c => {
-                        c.style.order = '';
                         container.appendChild(c);
                     });
                 });
@@ -1672,35 +1987,11 @@ let autoSettlingKeys = new Set();
         }
         function addParlayLeg(val = '', isChecked = false) {
             let isSpawns = document.getElementById('team1').value.trim().toUpperCase() === 'SPAWNS';
-            let picker = '';
-            let oddsVal = '';
-            let legText = val.replace(/"/g, '&quot;');
-
-            if (isSpawns) {
-                if (legText.includes('|')) {
-                    let parts = legText.split('|');
-                    if (parts.length >= 3) {
-                        picker = parts[0].trim();
-                        oddsVal = parts[1].trim();
-                        legText = parts.slice(2).join('|').trim();
-                    } else {
-                        picker = parts[0].trim();
-                        legText = parts.slice(1).join('|').trim();
-                    }
-                } else if (legText.includes(':') && !legText.includes('::')) {
-                    let parts = legText.split(':');
-                    picker = parts[0].trim();
-                    legText = parts.slice(1).join(':').trim();
-                }
-            }
-
-            let player = '';
-            let play = legText;
-            if (legText.includes('::')) {
-                let parts = legText.split('::');
-                player = parts[0].trim();
-                play = parts.slice(1).join('::').trim();
-            }
+            let parsed = parseParlayLegs(val.replace(/"/g, '&quot;'), isSpawns)[0];
+            let picker = parsed ? parsed.picker : '';
+            let oddsVal = parsed ? parsed.odds : '';
+            let player = parsed && parsed.hasSplit ? parsed.entity : '';
+            let play = parsed ? parsed.play : '';
 
             let div = document.createElement('div');
             div.style.display = 'flex'; div.style.gap = '4px'; div.style.alignItems = 'center';
@@ -1755,28 +2046,15 @@ let autoSettlingKeys = new Set();
             let chk = event.target;
             
             let bet = rawBetsData[bIdx];
-            let cleanDetails = bet.details ? bet.details : '';
-            
-            let eIdMatch = cleanDetails.match(/\|ESPN:([A-Za-z0-9:,]+)\|/);
-            let tagMatch = cleanDetails.match(/\|TAGS:[^|]+\|/);
-            let fbMatch = cleanDetails.match(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/);
-            
-            let eIdText = eIdMatch ? eIdMatch[0] : '';
-            let tagText = tagMatch ? tagMatch[0] : '';
-            let fbText = fbMatch ? fbMatch[0] : '';
-
-            cleanDetails = cleanDetails.replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
-                                       .replace(/\|TAGS:[^|]+\|/g, '')
-                                       .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '').trim();
-            
-            let legs = cleanDetails.split('~~');
+            let meta = parseBetMeta(bet.details);
+            let legs = meta.cleanDetails.split('~~');
             let legText = legs[lIdx].trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
             legs[lIdx] = (chk.checked ? '[x] ' : '[ ] ') + legText;
             
             let newDetails = legs.join(' ~~ ');
-            if (fbText) newDetails += fbText;
-            if (eIdText) newDetails += ` ${eIdText}`;
-            if (tagText) newDetails += ` ${tagText}`;
+            if (meta.fbToken) newDetails += meta.fbToken;
+            if (meta.espnToken) newDetails += ` ${meta.espnToken}`;
+            if (meta.tagToken) newDetails += ` ${meta.tagToken}`;
             
             let oldBet = JSON.parse(JSON.stringify(bet));
             
@@ -1790,7 +2068,7 @@ let autoSettlingKeys = new Set();
             
             let payload = {...bet};
             
-            fetch(WEB_APP_URL, {method:'POST', body:JSON.stringify({action:'edit', old:oldBet, new:payload})})
+            postToSheet({action:'edit', old:oldBet, new:payload})
             .catch(e => { 
                 chk.checked = !chk.checked; 
                 if(span) {
@@ -1814,8 +2092,8 @@ let autoSettlingKeys = new Set();
                 payload.wager = 0;
             }
             
-            fetch(WEB_APP_URL, {method:'POST', body:JSON.stringify({action:'edit', old:bet, new:payload})})
-            .then(r=>r.json()).then(d => fetchMasterData(true))
+            postToSheet({action:'edit', old:bet, new:payload})
+            .then(d => fetchMasterData(true))
             .catch(e => { btn.textContent = ogText; btn.disabled = false; alert("Error: " + e.message); });
         }
 
@@ -1846,9 +2124,8 @@ let autoSettlingKeys = new Set();
             let tagStats = {};
             
             rawBetsData.forEach(bet => {
-                let match = bet.details ? bet.details.match(/\|TAGS:([^|]+)\|/) : null;
-                if (match) {
-                    let tags = match[1].split(',');
+                let tags = parseBetMeta(bet.details).tags;
+                if (tags.length > 0) {
                     tags.forEach(t => {
                         let tagClean = t.trim().toUpperCase();
                         if (!tagClean) return;
@@ -1903,39 +2180,15 @@ let autoSettlingKeys = new Set();
                 if (b.team1 && b.team1.trim().toUpperCase() === 'SPAWNS') {
                     let isSettled = (b.result === 'W' || b.result === 'L' || b.result === 'P');
                     if (isSettled && b.details && b.details.includes('~~')) {
-                        let cleanDet = b.details.replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '').replace(/\|TAGS:[^|]+\|/g, '').replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '').trim();
-                        let legs = cleanDet.split('~~');
-                        
-                        legs.forEach(leg => {
-                            let isWin = /^\s*\[\s*x\s*\]/i.test(leg);
-                            let text = leg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                            
-                            let picker = '';
-                            let oddsStr = '';
-
-                            if (text.includes('|')) {
-                                let parts = text.split('|');
-                                if (parts.length >= 3) {
-                                    picker = parts[0].trim();
-                                    oddsStr = parts[1].trim();
-                                } else {
-                                    picker = parts[0].trim();
-                                }
-                            } else if (text.includes(':') && !text.includes('::')) {
-                                picker = text.split(':')[0].trim();
-                            }
-
+                        let cleanDet = parseBetMeta(b.details).cleanDetails;
+                        parseParlayLegs(cleanDet, true).forEach(leg => {
+                            let picker = leg.picker;
                             if (picker) {
                                 if (!stats[picker]) stats[picker] = { w: 0, l: 0, units: 0 };
-                                if (isWin) {
+                                if (leg.isChecked) {
                                     stats[picker].w++;
-                                    let o = parseFloat(oddsStr);
-                                    if (!isNaN(o) && o !== 0) {
-                                        if (o > 0) stats[picker].units += (o / 100);
-                                        else if (o < 0) stats[picker].units += (100 / Math.abs(o));
-                                    } else {
-                                        stats[picker].units += 1; 
-                                    }
+                                    let o = parseFloat(leg.odds);
+                                    stats[picker].units += (!isNaN(o) && o !== 0) ? calcProfit(1, o) : 1;
                                 } else {
                                     stats[picker].l++; 
                                     stats[picker].units -= 1; 
@@ -1995,13 +2248,10 @@ function renderTrueStraights() {
                 if (!b.details) return;
                 
                 // 1. Look for the new structured format (|TAGS:MNF|)
-                let match = b.details.match(/\|TAGS:([^|]+)\|/);
-                if(match) {
-                    match[1].split(',').forEach(t => {
-                        let cln = t.trim().toUpperCase().replace(/^#/, '');
-                        if(cln) tags.add(cln);
-                    });
-                }
+                parseBetMeta(b.details).tags.forEach(t => {
+                    let cln = t.trim().toUpperCase().replace(/^#/, '');
+                    if(cln) tags.add(cln);
+                });
                 
                 // 2. Look for legacy tags manually typed with a hashtag (#MNF)
                 let oldMatches = b.details.match(/#[A-Za-z0-9_]+/g);
@@ -2037,25 +2287,11 @@ function renderTrueStraights() {
 
                 // 2. Check Parlay Legs
                 if (bet.parlay && bet.details && bet.details.includes('~~')) {
-                    let cleanDet = bet.details.replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '').replace(/\|TAGS:[^|]+\|/g, '').replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '').trim();
-                    cleanDet.split('~~').forEach(leg => {
-                        let text = leg.replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim(); 
-                        
-                        // If it uses the new player/play split (Player :: Play)
-                        if (text.includes('::')) {
-                            text = text.split('::')[0].trim();
-                        } 
-                        // If it's old spawns logic (Picker | Odds | Leg)
-                        else if (text.includes('|')) {
-                            let parts = text.split('|');
-                            text = parts[parts.length - 1].trim(); 
-                        } 
-                        // If it's old spawns logic with colon (Picker: Leg)
-                        else if (text.includes(':')) {
-                            text = text.split(':')[1] ? text.split(':')[1].trim() : '';
-                        }
-
-                        if (isCleanName(text)) entities.add(text.trim());
+                    let cleanDet = parseBetMeta(bet.details).cleanDetails;
+                    let isSpawns = (bet.team1 || '').trim().toUpperCase() === 'SPAWNS';
+                    parseParlayLegs(cleanDet, isSpawns).forEach(leg => {
+                        let candidate = leg.hasSplit ? leg.entity : leg.text;
+                        if (isCleanName(candidate)) entities.add(candidate.trim());
                     });
                 }
             });
@@ -2063,9 +2299,22 @@ function renderTrueStraights() {
             return Array.from(entities).sort();
         }
 
+        let activeAutocompleteInput = null;
+        function closeAllAutocompleteLists(elmnt) {
+            let x = document.getElementsByClassName("autocomplete-items");
+            for (let i = x.length - 1; i >= 0; i--) {
+                if (elmnt != x[i] && elmnt != activeAutocompleteInput) {
+                    x[i].parentNode.removeChild(x[i]);
+                }
+            }
+        }
+        document.addEventListener("click", function (e) { closeAllAutocompleteLists(e.target); });
+
         function setupAutocomplete(inp) {
             inp.addEventListener("input", function(e) {
-                let a, b, i, val = this.value; closeAllLists();
+                let a, b, i, val = this.value;
+                activeAutocompleteInput = this;
+                closeAllAutocompleteLists();
                 if (!val || val.length < 3) return false;
                 
                 a = document.createElement("DIV"); 
@@ -2089,16 +2338,11 @@ function renderTrueStraights() {
                                       uniqueTeams[i].substring(matchIdx + val.length) + 
                                       "<input type='hidden' value='" + uniqueTeams[i].replace(/'/g, "&apos;") + "'>";
                         
-                        b.addEventListener("click", function(e) { inp.value = this.getElementsByTagName("input")[0].value; closeAllLists(); });
+                        b.addEventListener("click", function(e) { inp.value = this.getElementsByTagName("input")[0].value; closeAllAutocompleteLists(); });
                         a.appendChild(b); count++;
                     }
                 }
             });
-            function closeAllLists(elmnt) {
-                var x = document.getElementsByClassName("autocomplete-items");
-                for (var i = 0; i < x.length; i++) { if (elmnt != x[i] && elmnt != inp) { x[i].parentNode.removeChild(x[i]); } }
-            }
-            document.addEventListener("click", function (e) { closeAllLists(e.target); });
         }
         
         setupAutocomplete(document.getElementById("team1")); setupAutocomplete(document.getElementById("team2"));
@@ -2106,7 +2350,8 @@ function renderTrueStraights() {
         function setupMultiAutocomplete(inp, getListFunc) {
             inp.addEventListener("input", function(e) {
                 let a, b, i, val = this.value;
-                closeAllLists();
+                activeAutocompleteInput = this;
+                closeAllAutocompleteLists();
                 let terms = val.split(/,\s*/);
                 let currentTerm = terms[terms.length - 1];
                 if (!currentTerm || currentTerm.length < 1) return false;
@@ -2135,17 +2380,12 @@ function renderTrueStraights() {
                         b.addEventListener("click", function(e) { 
                             terms[terms.length - 1] = this.getElementsByTagName("input")[0].value;
                             inp.value = terms.join(", ") + ", "; 
-                            closeAllLists(); 
+                            closeAllAutocompleteLists(); 
                         });
                         a.appendChild(b); count++;
                     }
                 }
             });
-            function closeAllLists(elmnt) {
-                var x = document.getElementsByClassName("autocomplete-items");
-                for (var i = 0; i < x.length; i++) { if (elmnt != x[i] && elmnt != inp) { x[i].parentNode.removeChild(x[i]); } }
-            }
-            document.addEventListener("click", function (e) { closeAllLists(e.target); });
         }
 
         function forceRefresh() { document.getElementById('refreshBtn').textContent = "⏳..."; dataFetched = false; fetchMasterData(false); }
@@ -2156,7 +2396,7 @@ function renderTrueStraights() {
             localStorage.setItem('theme', isDark ? 'dark' : 'light'); 
             document.getElementById('themeBtn').textContent = isDark ? 'Light Mode' : 'Dark Mode';
             
-            if(dataFetched && document.getElementById('viewDash').classList.contains('active')) fetchMasterData(false); 
+            if(dataFetched && document.getElementById('viewDash').classList.contains('active')) drawDowChart(); 
             if(dataFetched && document.getElementById('viewCal').classList.contains('active')) drawChart(); 
             if(dataFetched && document.getElementById('viewPending').classList.contains('active')) renderPendingBets();
             if(dataFetched && document.getElementById('viewSettled').classList.contains('active')) renderSettledBets();
@@ -2376,37 +2616,22 @@ function renderTrueStraights() {
             let cleanDetails = b.details || '';
             let isFB = cleanDetails.includes('🎁');
             
-            let eIds = [];
-            let espnMatch = cleanDetails.match(/\|ESPN:([A-Za-z0-9:,]+)\|/);
-            if (espnMatch) {
-                eIds = espnMatch[1].split(',');
-                cleanDetails = cleanDetails.replace(/\|ESPN:[A-Za-z0-9:,]+\|/, '').trim();
-            }
-
+            let meta = parseBetMeta(b.details);
+            let eIds = meta.espnIds;
             let tagsHtml = '';
-            let tagMatch = cleanDetails.match(/\|TAGS:([^|]+)\|/);
-            if (tagMatch) {
-                let tagsList = tagMatch[1].split(',').map(t => t.trim()).filter(t => t);
-                if (tagsList.length > 0) {
-                    tagsHtml = `<div style="margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap;">` + 
-                               tagsList.map(t => `<span style="background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 2px 6px; font-size: 9.5px; font-weight: bold; color: var(--text-main); opacity: 0.8;">#${t}</span>`).join('') + 
-                               `</div>`;
-                }
-                cleanDetails = cleanDetails.replace(/\|TAGS:[^|]+\|/g, '').trim();
+            if (meta.tags.length > 0) {
+                tagsHtml = `<div style="margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap;">` + 
+                           meta.tags.map(t => `<span style="background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 2px 6px; font-size: 9.5px; font-weight: bold; color: var(--text-main); opacity: 0.8;">#${t}</span>`).join('') + 
+                           `</div>`;
             }
 
-            if (isFB && wagerAmt === 0 && !isSettled) {
-                let match = cleanDetails.match(/🎁 \$([0-9.]+) Free Bet/);
-                if (match) wagerAmt = parseFloat(match[1]);
+            if (isFB && wagerAmt === 0 && !isSettled && meta.freeBetAmount > 0) {
+                wagerAmt = meta.freeBetAmount;
             }
 
-            cleanDetails = cleanDetails.replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '').trim();
+            cleanDetails = meta.cleanDetails;
             
-            let potWin = 0;
-            if (!isNaN(b.odds) && b.odds !== 0) {
-                if (b.odds > 0) potWin = wagerAmt * (b.odds / 100);
-                else if (b.odds < 0) potWin = wagerAmt / (Math.abs(b.odds) / 100);
-            }
+            let potWin = calcProfit(wagerAmt, b.odds);
             let potWinText = `+$${potWin.toFixed(2)}`;
 
             let wagerDisplay = `$${b.wager.toFixed(2)}`;
@@ -2418,48 +2643,21 @@ function renderTrueStraights() {
             let isSpawns = (b.team1 || '').trim().toUpperCase() === 'SPAWNS';
 
             if (b.parlay && cleanDetails.includes('~~')) {
-                let legs = cleanDetails.split('~~');
+                let legs = parseParlayLegs(cleanDetails, isSpawns);
                 detailsHtml = `<div style="display:flex; flex-direction:column; gap:3px; margin-top:4px;">` + 
                     legs.map((leg, lIdx) => {
-                        let isChecked = /^\s*\[\s*x\s*\]/i.test(leg);
-                        let text = leg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                        
-                        let displayTxt = text;
                         let prefixHtml = '';
-
-                        if (isSpawns) {
-                            if (text.includes('|')) {
-                                let parts = text.split('|');
-                                if (parts.length >= 3) {
-                                    let p = parts[0].trim();
-                                    let o = parts[1].trim();
-                                    text = parts.slice(2).join('|').trim();
-                                    let oddsBadge = o ? `<span style="opacity:0.7; font-size:10px; margin-right:4px;">(${o > 0 ? '+'+o : o})</span>` : '';
-                                    prefixHtml = `<span style="color:var(--text-label); font-weight:800; margin-right:4px;">${p}:</span>${oddsBadge}`;
-                                } else {
-                                    let p = parts[0].trim();
-                                    text = parts.slice(1).join('|').trim();
-                                    prefixHtml = `<span style="color:var(--text-label); font-weight:800; margin-right:4px;">${p}:</span>`;
-                                }
-                            } else if (text.includes(':') && !text.includes('::')) {
-                                let parts = text.split(':');
-                                let p = parts[0].trim();
-                                text = parts.slice(1).join(':').trim();
-                                prefixHtml = `<span style="color:var(--text-label); font-weight:800; margin-right:4px;">${p}:</span>`;
-                            }
+                        if (isSpawns && leg.picker) {
+                            let oddsBadge = leg.odds ? `<span style="opacity:0.7; font-size:10px; margin-right:4px;">(${leg.odds > 0 ? '+'+leg.odds : leg.odds})</span>` : '';
+                            prefixHtml = `<span style="color:var(--text-label); font-weight:800; margin-right:4px;">${leg.picker}:</span>${oddsBadge}`;
                         }
 
-                        if (text.includes('::')) {
-                            let parts = text.split('::');
-                            let player = parts[0].trim();
-                            let play = parts.slice(1).join('::').trim();
-                            displayTxt = `${prefixHtml}<span style="font-weight:bold;">${player}</span> - ${play}`;
-                        } else {
-                            displayTxt = prefixHtml + text;
-                        }
+                        let displayTxt = leg.hasSplit
+                            ? `${prefixHtml}<span style="font-weight:bold;">${leg.entity}</span> - ${leg.play}`
+                            : prefixHtml + leg.text;
 
-                        let checkBox = isSettled ? (isChecked ? '✅' : '❌') : `<input type="checkbox" ${isChecked ? 'checked' : ''} onclick="toggleLeg(event, ${idx}, ${lIdx})" style="width:14px; height:14px; accent-color:var(--text-label); vertical-align:middle; margin:0 4px 0 0;">`;
-                        let textSty = isChecked ? 'text-decoration: line-through; opacity:0.6;' : '';
+                        let checkBox = isSettled ? (leg.isChecked ? '✅' : '❌') : `<input type="checkbox" ${leg.isChecked ? 'checked' : ''} onclick="toggleLeg(event, ${idx}, ${lIdx})" style="width:14px; height:14px; accent-color:var(--text-label); vertical-align:middle; margin:0 4px 0 0;">`;
+                        let textSty = leg.isChecked ? 'text-decoration: line-through; opacity:0.6;' : '';
                         return `<div>${checkBox}<span style="${textSty}">${displayTxt}</span></div>`;
                     }).join('') + `</div>`;
             }
@@ -2479,9 +2677,7 @@ function renderTrueStraights() {
             if (eIds.length > 0 && !isSettled) {
                 let parsedLinks = parseEspnLinks(eIds.join(','), b.sport).filter(l => espnSportMap[l.sport]);
                 gamecastFallback = parsedLinks.map((l, i) => {
-                    let urlSlug = espnSportMap[l.sport].split('/')[1];
-                    if (l.sport === 'NCAAF') urlSlug = 'college-football';
-                    if (l.sport === 'NCAAB') urlSlug = 'mens-college-basketball';
+                    let urlSlug = espnSportMap[l.sport].web;
 
                     return `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; padding-bottom:4px; border-bottom: ${i < parsedLinks.length - 1 ? '1px dotted var(--input-border)' : 'none'}; opacity:0.8; color:var(--text-main);">
                         <span>📅 Fetching ${l.sport} Score Data...</span> 
@@ -2535,7 +2731,6 @@ function renderTrueStraights() {
             let html = '';
             let currentDate = '';
             let currentSport = '';
-            let sportsToFetch = new Set();
 
             let dateStats = {};
             pendingItems.forEach(item => {
@@ -2587,15 +2782,7 @@ function renderTrueStraights() {
                     html += `<div class="pending-sub-sport-container" style="display:flex; flex-direction:column; margin-bottom: 6px;">`;
                     html += `<h5 style="color: var(--text-main); font-size: 12px; margin-top: 4px; margin-bottom: 6px; text-transform: uppercase; opacity: 0.8; border-bottom: 1px dotted var(--input-border); padding-bottom:2px;">${currentSport}</h5>`;
                 }
-                sportsToFetch.add(s);
-                
-                let dObj = new Date(item.bet.date + "T23:59:59");
-                let baseTime = !isNaN(dObj.getTime()) ? Math.floor(dObj.getTime() / 1000) : 9999999999;
-                
-                let cardHtml = generateBetCardHTML(item.bet, item.idx, false);
-                cardHtml = cardHtml.replace('style="', `style="order: ${baseTime}; `);
-                
-                html += cardHtml;
+                html += generateBetCardHTML(item.bet, item.idx, false);
             });
             if (currentDate !== '') {
                 html += `</div></div></div>`; 
@@ -2661,18 +2848,14 @@ function renderTrueStraights() {
         function editBet(idx) {
             editingBet = rawBetsData[idx];
             let w = editingBet.wager;
-            let det = editingBet.details || '';
+            let meta = parseBetMeta(editingBet.details);
             
-            let espnMatch = det.match(/\|ESPN:([A-Za-z0-9:,]+)\|/);
-            if (espnMatch) {
-                document.getElementById('espnId').value = espnMatch[1];
-                let ids = espnMatch[1].split(',');
-                det = det.replace(/\|ESPN:[A-Za-z0-9:,]+\|/, '').trim();
-                
+            if (meta.espnRaw) {
+                document.getElementById('espnId').value = meta.espnRaw;
                 let btnGame = document.getElementById('btnLinkGame');
                 if(btnGame) { btnGame.textContent = "✅ Linked"; btnGame.style.backgroundColor = "#32CD32"; }
                 let btnParlay = document.getElementById('btnLinkGameParlay');
-                if(btnParlay) { btnParlay.textContent = `✅ Linked (${ids.length})`; btnParlay.style.backgroundColor = "#32CD32"; }
+                if(btnParlay) { btnParlay.textContent = `✅ Linked (${meta.espnIds.length})`; btnParlay.style.backgroundColor = "#32CD32"; }
             } else {
                 document.getElementById('espnId').value = "";
                 ['btnLinkGame', 'btnLinkGameParlay'].forEach(btnId => {
@@ -2681,22 +2864,14 @@ function renderTrueStraights() {
                 });
             }
 
-            let tagMatch = det.match(/\|TAGS:([^|]+)\|/);
-            if (tagMatch) {
-                document.getElementById('tags').value = tagMatch[1];
-                document.getElementById('parlayTags').value = tagMatch[1];
-                det = det.replace(/\|TAGS:[^|]+\|/g, '').trim();
-            } else {
-                document.getElementById('tags').value = "";
-                document.getElementById('parlayTags').value = "";
-            }
+            document.getElementById('tags').value = meta.tagsRaw;
+            document.getElementById('parlayTags').value = meta.tagsRaw;
 
-            let isFB = det.includes('🎁');
-            if (isFB && w === 0) {
-                let match = det.match(/🎁 \$([0-9.]+) Free Bet/);
-                if (match) w = parseFloat(match[1]);
+            let isFB = meta.isFreeBet;
+            if (isFB && w === 0 && meta.freeBetAmount > 0) {
+                w = meta.freeBetAmount;
             }
-            let cleanDetails = det.replace(/\s*\(?🎁 \$[0-9.]+ Free Bet\)?/, '').trim();
+            let cleanDetails = meta.cleanDetails;
 
             ['book','date','sport','betType','team1','team2','odds','result'].forEach(id => document.getElementById(id).value = editingBet[id]);
             document.getElementById('wager').value = w;
@@ -2709,10 +2884,8 @@ function renderTrueStraights() {
             document.getElementById('parlayLegsContainer').innerHTML = '';
             
             if(isP && cleanDetails.includes('~~')) {
-                cleanDetails.split('~~').forEach(leg => {
-                    let chk = /^\s*\[\s*x\s*\]/i.test(leg);
-                    let txt = leg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                    addParlayLeg(txt, chk);
+                parseParlayLegs(cleanDetails, false).forEach(leg => {
+                    addParlayLeg(leg.rawBody, leg.isChecked);
                 });
                 document.getElementById('details').value = "";
             } else {
@@ -2771,16 +2944,7 @@ function renderTrueStraights() {
                 old: editingBet 
             };
             
-            fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify(finalData) })
-            .then(async res => { 
-                const text = await res.text(); 
-                try { return JSON.parse(text); } 
-                catch (e) { 
-                    console.error("Non-JSON response from Google Apps Script:", text);
-                    let snippet = text.replace(/<[^>]*>?/gm, '').trim().substring(0, 120);
-                    throw new Error("Google Script Error: " + (snippet || "Invalid response format.")); 
-                } 
-            })
+            postToSheet(finalData)
             .then(data => { 
                 if (data.status === "success") { 
                     statusDiv.textContent = "Bet Deleted!"; 
@@ -2826,18 +2990,11 @@ function renderTrueStraights() {
                         else if (b.result === 'P') p++;
                     } else {
                         let wagerAmt = b.wager;
-                        let det = b.details || '';
-                        let isFB = det.includes('🎁');
-                        if (isFB && wagerAmt === 0) {
-                            let match = det.match(/🎁 \$([0-9.]+) Free Bet/);
-                            if (match) wagerAmt = parseFloat(match[1]);
+                        let meta = parseBetMeta(b.details);
+                        if (meta.isFreeBet && wagerAmt === 0 && meta.freeBetAmount > 0) {
+                            wagerAmt = meta.freeBetAmount;
                         }
-                        let pProfit = 0;
-                        if (!isNaN(b.odds) && b.odds !== 0) {
-                            if (b.odds > 0) pProfit = wagerAmt * (b.odds / 100);
-                            else if (b.odds < 0) pProfit = wagerAmt / (Math.abs(b.odds) / 100);
-                        }
-                        pendingPotential += pProfit;
+                        pendingPotential += calcProfit(wagerAmt, b.odds);
                     }
 
                 });
@@ -2968,31 +3125,11 @@ function renderTrueStraights() {
             if (bet.team2 && bet.team2.trim() !== "") entities.add(bet.team2.trim());
 
             if (bet.parlay && bet.details && bet.details.includes('~~')) {
-                let cleanDet = bet.details
-                    .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
-                    .replace(/\|TAGS:[^|]+\|/g, '')
-                    .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
-                    .trim();
+                let cleanDet = parseBetMeta(bet.details).cleanDetails;
+                let isSpawns = (bet.team1 || '').trim().toUpperCase() === 'SPAWNS';
 
-                cleanDet.split('~~').forEach(leg => {
-                    let text = leg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                    let isSpawns = (bet.team1 || '').trim().toUpperCase() === 'SPAWNS';
-
-                    // Strip Spawns picker/odds prefix if present
-                    if (isSpawns) {
-                        if (text.includes('|')) {
-                            let parts = text.split('|');
-                            text = parts.length >= 3 ? parts.slice(2).join('|').trim() : parts.slice(1).join('|').trim();
-                        } else if (text.includes(':') && !text.includes('::')) {
-                            text = text.split(':').slice(1).join(':').trim();
-                        }
-                    }
-
-                    // Extract Player/Team before '::'
-                    if (text.includes('::')) {
-                        let entity = text.split('::')[0].trim();
-                        if (entity.length >= 2) entities.add(entity);
-                    }
+                parseParlayLegs(cleanDet, isSpawns).forEach(leg => {
+                    if (leg.hasSplit && leg.entity.length >= 2) entities.add(leg.entity);
                 });
             }
             return entities;
@@ -3009,12 +3146,8 @@ function renderTrueStraights() {
 
         function showTagBets(tag) {
             let bets = rawBetsData.filter(b => {
-                let match = b.details ? b.details.match(/\|TAGS:([^|]+)\|/) : null;
-                if (match) {
-                    let tags = match[1].split(',').map(t => t.trim().toUpperCase());
-                    return tags.includes(tag.toUpperCase());
-                }
-                return false;
+                let tags = parseBetMeta(b.details).tags.map(t => t.toUpperCase());
+                return tags.includes(tag.toUpperCase());
             }).sort((a, b) => new Date(b.date) - new Date(a.date));
             
             openModal(`#${tag} History`, bets, false);
@@ -3036,16 +3169,13 @@ function openShareCard(dateStr, pendingOnly) {
 
             let rowsHtml = bets.map(b => {
                 let isSettled = (b.result === 'W' || b.result === 'L' || b.result === 'P');
-                let isFB = (b.details || '').includes('🎁');
+                let meta = parseBetMeta(b.details);
+                let isFB = meta.isFreeBet;
                 let wagerAmt = parseFloat(b.wager) || 0;
                 if (!isFB) totalRisk += wagerAmt;
                 if (isSettled) totalPL += (parseFloat(b.pl) || 0);
 
-                let cleanDet = (b.details || '')
-                    .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
-                    .replace(/\|TAGS:[^|]+\|/g, '')
-                    .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
-                    .trim();
+                let cleanDet = meta.cleanDetails;
 
                 let oddsStr = b.odds > 0 ? `+${b.odds}` : `${b.odds}`;
                 let wagerStr = wagerAmt % 1 === 0 ? `$${wagerAmt}` : `$${wagerAmt.toFixed(2)}`;
@@ -3062,9 +3192,8 @@ function openShareCard(dateStr, pendingOnly) {
                 let detHtml = '';
 
                 if (b.parlay && cleanDet.includes('~~')) {
-                    let legs = cleanDet.split('~~').map(leg => {
-                        let txt = leg.trim().replace(/^(?:\[\s*[xX]?\s*\]\s*)+/i, '').trim();
-                        if (txt.includes('::')) txt = txt.replace('::', '-');
+                    let legs = parseParlayLegs(cleanDet, false).map(leg => {
+                        let txt = leg.rawBody.includes('::') ? leg.rawBody.replace('::', '-') : leg.rawBody;
                         return `<div style="font-size:10.5px; opacity:0.85; padding-left:6px;">• ${txt}</div>`;
                     }).join('');
                     detHtml = `<div style="margin-top:2px;">${legs}</div>`;
@@ -3165,7 +3294,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             let bestWeek = null, bestWeekVal = -Infinity; for (const [w, pl] of Object.entries(weeklyTotals)) { if (pl > bestWeekVal) { bestWeekVal = pl; bestWeek = w; } }
             document.getElementById('hofBestDay').textContent = bestDayVal > 0 ? `${bestDay} (${formatPL(bestDayVal)})` : '--'; document.getElementById('hofBestDay').style.color = bestDayVal > 0 ? getColor(formatPL(bestDayVal)) : ''; document.getElementById('hofBestWeek').textContent = bestWeekVal > 0 ? `Week of ${bestWeek} (${formatPL(bestWeekVal)})` : '--'; document.getElementById('hofBestWeek').style.color = bestWeekVal > 0 ? getColor(formatPL(bestWeekVal)) : '';
             let monsters = rawBetsData.filter(b => b.pl >= 300).sort((a,b) => b.pl - a.pl);
-            if (monsters.length === 0) { document.getElementById('hofMonsterBets').innerHTML = '<p style="font-size:13px;">No monster hits yet.</p>'; } else { let html = '<div class="table-wrapper"><table><tr><th>Date</th><th>Player/Team</th><th>Details</th><th class="text-right">Wager</th><th class="text-right">Won</th></tr>'; monsters.forEach(m => { let cleanDet = m.details ? m.details.replace(/\|ESPN:[A-Za-z0-9:,]+\|/, '').replace(/\|TAGS:[^|]+\|/g, '') : ''; html += `<tr><td>${m.date.substring(5)}</td><td>${m.team1}</td><td>${cleanDet}</td><td class="text-right">$${m.wager.toFixed(2)}</td><td class="text-right" style="color:var(--win-text); font-weight:bold;">${formatPL(m.pl)}</td></tr>`; }); document.getElementById('hofMonsterBets').innerHTML = html + '</table></div>'; }
+            if (monsters.length === 0) { document.getElementById('hofMonsterBets').innerHTML = '<p style="font-size:13px;">No monster hits yet.</p>'; } else { let html = '<div class="table-wrapper"><table><tr><th>Date</th><th>Player/Team</th><th>Details</th><th class="text-right">Wager</th><th class="text-right">Won</th></tr>'; monsters.forEach(m => { let cleanDet = parseBetMeta(m.details).cleanDetails; html += `<tr><td>${m.date.substring(5)}</td><td>${m.team1}</td><td>${cleanDet}</td><td class="text-right">$${m.wager.toFixed(2)}</td><td class="text-right" style="color:var(--win-text); font-weight:bold;">${formatPL(m.pl)}</td></tr>`; }); document.getElementById('hofMonsterBets').innerHTML = html + '</table></div>'; }
         }
 
         function updateCalendarSummaries(month, year) {
@@ -3308,14 +3437,7 @@ betsDataGeneration++;
             let finalData = editingBet ? { action: "edit", old: editingBet, new: payload } : { action: "log", ...payload };
             btn.disabled = true; btn.textContent = "SENDING...";
             
-            fetch(WEB_APP_URL, { method: 'POST', body: JSON.stringify(finalData) }).then(async res => { 
-                const text = await res.text(); 
-                try { return JSON.parse(text); } 
-                catch (e) { 
-                    let snippet = text.replace(/<[^>]*>?/gm, '').trim().substring(0, 120);
-                    throw new Error("Google Script Error: " + (snippet || "Invalid response format.")); 
-                } 
-            })
+            postToSheet(finalData)
             .then(data => { if (data.status === "success") { statusDiv.textContent = editingBet ? "Bet Updated!" : "Bet Logged!"; statusDiv.className = "success"; if (editingBet || !keepSlip) { cancelEdit(); } dataFetched = false; fetchMasterData(true); } else { statusDiv.textContent = "Error: " + data.message; statusDiv.className = "error"; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; } statusDiv.style.display = "block"; btn.disabled = false; })
             .catch(e => { statusDiv.textContent = "CRASH: " + e.message; statusDiv.className = "error"; statusDiv.style.display = "block"; btn.disabled = false; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; });
         }
