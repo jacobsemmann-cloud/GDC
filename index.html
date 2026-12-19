@@ -472,9 +472,13 @@
             let fbAmtMatch = raw.match(/🎁 \$([0-9.]+) Free Bet/);
             let freeBetAmount = fbAmtMatch ? parseFloat(fbAmtMatch[1]) : 0;
 
+            let noAutoSettle = /\|NOAUTO\|/i.test(raw);
+            let noAutoToken = noAutoSettle ? '|NOAUTO|' : '';
+
             let cleanDetails = raw
                 .replace(/\|ESPN:[A-Za-z0-9:,]+\|/g, '')
                 .replace(/\|TAGS:[^|]+\|/g, '')
+                .replace(/\|NOAUTO\|/gi, '')
                 .replace(/\s*\(?\s*🎁 \$[0-9.]+\s*Free Bet\s*\)?/g, '')
                 .trim();
 
@@ -488,7 +492,9 @@
                 tagToken: tagMatches.join(' '),
                 isFreeBet,
                 freeBetAmount,
-                fbToken: fbMatches.join('')
+                fbToken: fbMatches.join(''),
+                noAutoSettle,
+                noAutoToken
             };
         }
 
@@ -801,14 +807,41 @@
             let abbr = (teamObj.abbreviation || '').toLowerCase();
             let initials = name.split(/\s+/).map(w => w[0]).join('');
 
-            // 1. Direct or partial name/abbr match
-            if (name.includes(t) || shortName.includes(t) || abbr === t) return true;
-            // 2. Reverse abbr match (e.g. "uwgb" contains "gb")
-            if (abbr.length >= 2 && t.includes(abbr)) return true;
-            // 3. Acronym match (e.g. "ncsu" or "ncs" matches initials)
-            if (initials.length >= 2 && (initials.startsWith(t) || t.startsWith(initials))) return true;
+            // 1. Exact abbr match or safe name/shortName match
+            if (abbr && abbr === t) return true;
+            if (t.length >= 4 && (name.includes(t) || shortName.includes(t))) return true;
+            if (t.length < 4) {
+                let escapedT = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                let reT = t.length === 2 ? new RegExp(`\\b${escapedT}\\b`) : new RegExp(`\\b${escapedT}`);
+                if (reT.test(name) || reT.test(shortName)) return true;
+            }
+
+            // 2. Reverse abbr match (word-bounded for 2-letter abbrs so "LA" doesn't match "Dallas"/"Flames"/"Avalanche")
+            if (abbr.length >= 2) {
+                let escapedAbbr = abbr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                if (new RegExp(`\\b${escapedAbbr}\\b`).test(t)) return true;
+                if (abbr.length >= 3 && t.includes(abbr)) return true;
+            }
+
+            // 3. Acronym match (exact for 2+ letters; prefix match requires 3+ chars to avoid "ch" -> "chicago", "bo" -> "boston")
+            if (initials.length >= 2 && initials === t) return true;
+            if (initials.length >= 3 && t.length >= 3 && !t.includes(' ') && (initials.startsWith(t) || t.startsWith(initials))) return true;
 
             return false;
+        }
+
+        function isGameMatch(homeTeam, awayTeam, entityStr) {
+            if (!entityStr) return false;
+            let parts = String(entityStr).split(/\s*(?:vs\.?|@|\/|\s-\s)\s*/i).map(p => p.trim()).filter(Boolean);
+            if (parts.length === 0) return false;
+            if (parts.length === 1) {
+                return isTeamMatch(homeTeam, parts[0]) || isTeamMatch(awayTeam, parts[0]);
+            }
+            let p0Home = isTeamMatch(homeTeam, parts[0]);
+            let p0Away = isTeamMatch(awayTeam, parts[0]);
+            let p1Home = isTeamMatch(homeTeam, parts[1]);
+            let p1Away = isTeamMatch(awayTeam, parts[1]);
+            return (p0Home && p1Away) || (p0Away && p1Home);
         }
 
 let autoSettlingKeys = new Set();
@@ -882,7 +915,9 @@ let autoSettlingKeys = new Set();
             let key = expectedKey || getBetIdentityKey(bet);
             if (autoSettlingKeys.has(key)) return;
 
-            let cleanDet = parseBetMeta(bet.details).cleanDetails.toLowerCase();
+            let meta = parseBetMeta(bet.details);
+            if (meta.noAutoSettle) return;
+            let cleanDet = meta.cleanDetails.toLowerCase();
 
             let is1H = /\b(1h|1st half|first half)\b/i.test(cleanDet);
 
@@ -1116,10 +1151,11 @@ let autoSettlingKeys = new Set();
 
             let isHome = isTeamMatch(home.team, teamName);
             let isAway = isTeamMatch(away.team, teamName);
+            let matchesGame = isGameMatch(home.team, away.team, teamName);
 
-            // Total
+            // Total (must match the team(s) playing in this specific game)
             let ouMatch = cleanPlay.match(/\b(o|u|over|under)\s*(\d+(\.\d+)?)\b/i);
-            if (ouMatch && !/\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hits?|runs?|rbis?|hrr|hr|hrs|goals?|atg|strikeouts?)\b/i.test(cleanPlay)) {
+            if (ouMatch && matchesGame && !/\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hits?|runs?|rbis?|hrr|hr|hrs|goals?|atg|strikeouts?)\b/i.test(cleanPlay)) {
                 let isUnder = ouMatch[1].startsWith('u');
                 let target = parseFloat(ouMatch[2]);
                 let total = hScore + aScore;
@@ -1155,6 +1191,7 @@ let autoSettlingKeys = new Set();
             if (autoSettlingKeys.has(key)) return;
 
             let meta = parseBetMeta(bet.details);
+            if (meta.noAutoSettle) return;
             let cleanDet = meta.cleanDetails;
 
             // 1. STRAIGHT PROP AUTO-SETTLE
@@ -1639,7 +1676,7 @@ let autoSettlingKeys = new Set();
                                             let matchedLeg = parsedLegs.find(leg =>
                                                 leg.hasSplit &&
                                                 !propKeywordRegex.test(leg.play) &&
-                                                (isTeamMatch(home?.team, leg.entity) || isTeamMatch(away?.team, leg.entity))
+                                                isGameMatch(home?.team, away?.team, leg.entity)
                                             );
                                             if (matchedLeg) {
                                                 wheelTeam = matchedLeg.entity.toLowerCase();
@@ -2055,6 +2092,7 @@ let autoSettlingKeys = new Set();
             if (meta.fbToken) newDetails += meta.fbToken;
             if (meta.espnToken) newDetails += ` ${meta.espnToken}`;
             if (meta.tagToken) newDetails += ` ${meta.tagToken}`;
+            if (meta.noAutoToken) newDetails += ` ${meta.noAutoToken}`;
             
             let oldBet = JSON.parse(JSON.stringify(bet));
             
@@ -2087,7 +2125,7 @@ let autoSettlingKeys = new Set();
             btn.disabled = true;
             
             let bet = rawBetsData[idx];
-            let payload = {...bet, result: res};
+            let payload = {...bet, result: res, details: (bet.details || '').replace(/\s*\|NOAUTO\|/gi, '').trim()};
             if ((res === 'L' || res === 'P') && (payload.details || '').includes('🎁')) {
                 payload.wager = 0;
             }
@@ -2686,10 +2724,14 @@ function renderTrueStraights() {
                 }).join('');
             }
 
+            let manualBadge = (!isSettled && meta.noAutoSettle)
+                ? `<span title="Auto-settle paused (manually reverted to pending)" style="background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 1px 5px; font-size: 9px; font-weight: bold; color: var(--text-main); opacity: 0.75; margin-left: 5px;">🔒 Manual</span>`
+                : '';
+
             return `
             <div class="bet-card clickable-row" data-bet-idx="${idx}" data-bet-key="${getBetIdentityKey(b).replace(/"/g, '\x26quot;')}" data-sport="${b.sport}" data-date="${b.date}" data-team1="${(b.team1||'').replace(/"/g, '&quot;')}" data-team2="${(b.team2||'').replace(/"/g, '&quot;')}" data-espn-id="${eIds.join(',')}" style="border-left-color: ${borderCol}; background-color: ${getBookBgColor(b.book)}; margin-bottom: 8px; padding: 10px;" onclick="editBet(${idx})">
                 <div class="bet-card-header" style="font-size: 12px; margin-bottom: 4px;">
-                    <span>${dStr} | ${b.book} | ${b.sport}</span>
+                    <span>${dStr} | ${b.book} | ${b.sport}${manualBadge}</span>
                     <span>${odds}</span>
                 </div>
                 <div class="bet-card-details" style="font-weight:bold; color:var(--text-label); font-size: 13px;">
@@ -3428,6 +3470,13 @@ betsDataGeneration++;
             if (tagsVal) {
                 let cleanTags = tagsVal.split(',').map(t => t.trim().toUpperCase().replace(/^#/, '')).filter(t => t).join(',');
                 if (cleanTags) rawDetails += ` |TAGS:${cleanTags}|`;
+            }
+
+            let wasSettled = !!(editingBet && (editingBet.result === 'W' || editingBet.result === 'L' || editingBet.result === 'P'));
+            let hadNoAuto = !!(editingBet && parseBetMeta(editingBet.details).noAutoSettle);
+            let isNowPending = !resVal || resVal === 'Pending';
+            if ((wasSettled || hadNoAuto) && isNowPending) {
+                rawDetails += ' |NOAUTO|';
             }
 
             const payload = { book: document.getElementById('book').value, date: document.getElementById('date').value, sport: document.getElementById('sport').value, parlay: isParlay, betType: document.getElementById('betType').value, team1: document.getElementById('team1').value, team2: document.getElementById('team2').value, details: rawDetails, odds: parseFloat(document.getElementById('odds').value), wager: finalWager, result: resVal };
