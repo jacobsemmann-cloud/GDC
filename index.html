@@ -147,6 +147,8 @@
         .sb-meta-sub { font-size: 9.5px; color: var(--text-main); opacity: 0.78; margin-top: 2px; text-align: center; }
         .sb-mini-game { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; border-bottom: 1px dotted var(--input-border); font-size: 11px; }
         .sb-mini-game:last-child { border-bottom: none; }
+        .sb-multi-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--input-border); cursor: pointer; }
+        .sb-multi-title { font-size: 12.5px; font-weight: 800; color: var(--text-main); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
         .sb-mini-logo { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
         .sb-bets-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--input-border); }
         .sb-bet-row { border-radius: 6px; padding: 6px 8px; border-left: 3px solid var(--text-label); cursor: pointer; transition: opacity 0.15s; }
@@ -162,7 +164,7 @@
         .sb-wheel-ring { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--input-border); display: inline-flex; justify-content: center; align-items: center; flex-shrink: 0; }
         .sb-wheel-dot { width: 8px; height: 8px; background: var(--panel-bg); border-radius: 50%; }
         .sb-bet-stats { font-size: 9.5px; opacity: 0.8; margin-top: 3px; line-height: 1.3; }
-        .sb-sport-pill { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 1px 4px; font-size: 8.5px; font-weight: 800; color: var(--text-label); }
+        .sb-sport-pill { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 1px 4px; font-size: 8.5px; font-weight: 800; color: var(--text-label); flex-shrink: 0; }
         .sb-verify-ok { display: inline-flex; align-items: center; gap: 2px; background: var(--win-color); color: var(--win-text); border: 1px solid var(--win-text); border-radius: 4px; padding: 0 5px; font-size: 9px; font-weight: 800; white-space: nowrap; }
         .sb-verify-warn { display: inline-flex; align-items: center; gap: 2px; background: rgba(255, 193, 7, 0.16); color: #e0a800; border: 1px solid rgba(255, 193, 7, 0.65); border-radius: 4px; padding: 0 5px; font-size: 9px; font-weight: 800; white-space: nowrap; }
     </style>
@@ -3394,7 +3396,7 @@ function renderTrueStraights() {
             </div>`;
         }
 
-        function buildScoreboardBetRowHtml(b, idx) {
+        function buildScoreboardBetRowHtml(b, idx, opts = {}) {
             let oddsStr = b.odds > 0 ? `+${b.odds}` : `${b.odds}`;
             let meta = parseBetMeta(b.details);
             let isFB = meta.isFreeBet;
@@ -3445,18 +3447,29 @@ function renderTrueStraights() {
                 topLabel = `<strong style="color:var(--text-main);">${teamTitle}:</strong> <span style="opacity:0.9;">${cleanDetails}</span>`;
             }
 
-            return `
-            <div class="sb-bet-row" data-bet-idx="${idx}" data-bet-key="${getBetIdentityKey(b).replace(/"/g, '&quot;')}" style="background:${getBookBgColor(b.book)}; border-left-color:${getBookAccentColor(b.book)};" onclick="editBet(${idx})">
-                <div class="sb-bet-top">
+            let metaLineHtml = `<span style="opacity:0.85;">${b.book} • <strong>${oddsStr}</strong> • ${wagerStr} → <strong style="color:var(--win-text);">${toWinStr}</strong></span>`;
+            let headerRowsHtml = opts.hideTitle
+                ? `<div class="sb-bet-top">
+                    <div style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px;">
+                        ${metaLineHtml}
+                    </div>
+                    ${wlHtml}
+                </div>
+                <div class="sb-bet-sub" style="margin-top:0;"><span class="sb-bet-wheels"></span></div>`
+                : `<div class="sb-bet-top">
                     <div style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                         ${topLabel}${manualBadge}${tagsHtml}
                     </div>
                     ${wlHtml}
                 </div>
                 <div class="sb-bet-sub">
-                    <span style="opacity:0.85;">${b.book} • <strong>${oddsStr}</strong> • ${wagerStr} → <strong style="color:var(--win-text);">${toWinStr}</strong></span>
+                    ${metaLineHtml}
                     <span class="sb-bet-wheels"></span>
-                </div>
+                </div>`;
+
+            return `
+            <div class="sb-bet-row" data-bet-idx="${idx}" data-bet-key="${getBetIdentityKey(b).replace(/"/g, '&quot;')}" style="background:${getBookBgColor(b.book)}; border-left-color:${getBookAccentColor(b.book)};" onclick="editBet(${idx})">
+                ${headerRowsHtml}
                 ${legsHtml}
                 <div class="sb-bet-stats"></div>
             </div>`;
@@ -3911,16 +3924,29 @@ function renderTrueStraights() {
                         return `<div class="sb-card${cls}">${buildScoreboardHeaderHtml(card.event, card.sport, card.items.length)}${betsHtml}</div>`;
                     }
                     if (card.kind === 'multi') {
+                        let primaryIt = card.items[0];
+                        let primaryBet = primaryIt.bet;
+                        let primaryMeta = parseBetMeta(primaryBet.details);
                         let uniqueSports = [...new Set(card.entries.map(e => e.sport))];
                         let isMultiSport = uniqueSports.length > 1 || (card.sport || '').toUpperCase() === 'MULTI';
                         let topSportPill = isMultiSport ? 'MULTI' : (uniqueSports[0] || card.sport || 'MULTI');
-                        let gamesHtml = card.entries.map((e, eIdx) =>
+                        let hdrTitle = primaryBet.team1 || ((primaryBet.sport || topSportPill) + ' Parlay');
+                        let hdrManual = primaryMeta.noAutoSettle ? `<span title="Auto-settle paused" style="font-size:9.5px; opacity:0.8;">🔒</span>` : '';
+                        let hdrTags = primaryMeta.tags.length > 0
+                            ? primaryMeta.tags.map(t => `<span style="background:var(--bg-base); border:1px solid var(--input-border); border-radius:3px; padding:0 4px; font-size:8.5px; font-weight:bold; opacity:0.75;">#${t}</span>`).join('')
+                            : '';
+                        let multiHdrHtml = `
+                        <div class="sb-multi-hdr" onclick="editBet(${primaryIt.idx})">
+                            <div class="sb-multi-title">${hdrTitle}${hdrManual}${hdrTags}</div>
+                            <span class="sb-sport-pill">${topSportPill}</span>
+                        </div>`;
+                        let gamesHtml = card.entries.map(e =>
                             buildMiniScoreboardRowHtml(e.event, e.sport, {
-                                showLeftSport: isMultiSport,
-                                rightSportPill: eIdx === 0 ? topSportPill : ''
+                                showLeftSport: isMultiSport
                             })
                         ).join('');
-                        return `<div class="sb-card${cls}">${gamesHtml}${betsHtml}</div>`;
+                        let multiBetsHtml = `<div class="sb-bets-wrap">${card.items.map(it => buildScoreboardBetRowHtml(it.bet, it.idx, { hideTitle: true })).join('')}</div>`;
+                        return `<div class="sb-card${cls}">${multiHdrHtml}${gamesHtml}${multiBetsHtml}</div>`;
                     }
                     return `<div class="sb-card" style="padding:8px;"><div class="sb-bets-wrap" style="margin-top:0; padding-top:0; border-top:none;">${card.items.map(it => buildScoreboardBetRowHtml(it.bet, it.idx)).join('')}</div></div>`;
                 }
