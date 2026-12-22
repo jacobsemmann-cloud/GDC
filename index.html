@@ -321,8 +321,11 @@
                 </div>
 
                 <div class="dash-card">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid var(--input-border); padding-bottom: 5px;">
-                        <h3 class="dash-title" style="margin: 0; padding: 0; border: none;">Custom Date Range</h3>
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--input-border); padding-bottom: 5px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <h3 class="dash-title" style="margin: 0; padding: 0; border: none;">Custom Date Range</h3>
+                            <button type="button" id="btnResetRange" onclick="resetCustomRange()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:2px 7px; cursor:pointer; font-weight:bold;">RESET</button>
+                        </div>
                         <select id="rangeSportFilter" class="lb-select" onchange="calcRange()">
                             <option value="ALL">All Sports</option><option value="NHL">NHL</option><option value="NFL">NFL</option>
                             <option value="NBA">NBA</option><option value="MLB">MLB</option><option value="NCAAB">NCAAB</option>
@@ -3048,9 +3051,32 @@ function renderTrueStraights() {
             });
         }
 
+        function resetCustomRange() {
+            const sEl = document.getElementById('startDate');
+            const eEl = document.getElementById('endDate');
+            const fEl = document.getElementById('rangeSportFilter');
+            if (sEl) sEl.value = '';
+            if (eEl) eEl.value = '';
+            if (fEl) fEl.value = 'ALL';
+            const plEl = document.getElementById('rngPL');
+            const recEl = document.getElementById('rngRec');
+            const roiEl = document.getElementById('rngROI');
+            if (plEl) { plEl.textContent = '$0.00'; plEl.style.color = ''; }
+            if (recEl) recEl.textContent = '0W - 0L - 0P';
+            if (roiEl) { roiEl.textContent = '0.00%'; roiEl.style.color = ''; }
+        }
+
         function calcRange() {
             let s = document.getElementById('startDate').value; let e = document.getElementById('endDate').value; let filter = document.getElementById('rangeSportFilter').value;
-            if(!s || !e) return;
+            if(!s || !e) {
+                const plEl = document.getElementById('rngPL');
+                const recEl = document.getElementById('rngRec');
+                const roiEl = document.getElementById('rngROI');
+                if (plEl) { plEl.textContent = '$0.00'; plEl.style.color = ''; }
+                if (recEl) recEl.textContent = '0W - 0L - 0P';
+                if (roiEl) { roiEl.textContent = '0.00%'; roiEl.style.color = ''; }
+                return;
+            }
             
             let pl=0, wag=0, w=0, l=0, p=0;
             rawBetsData.forEach(b => {
