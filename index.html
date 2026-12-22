@@ -366,14 +366,6 @@
             <div id="dashContainer" style="display:none;">
 
                 <div class="dash-card">
-                    <h3 class="dash-title">🏆 Year in Review</h3>
-                    <div class="yir-btn-row">
-                        <button class="yir-btn" onclick="openYearInReview(2026)">📅 2026 Review</button>
-                        <button class="yir-btn" onclick="openYearInReview(2027)">📅 2027 Review</button>
-                    </div>
-                </div>
-
-                <div class="dash-card">
                     <h3 class="dash-title">Overall</h3>
                     <div class="stat-row"><span class="stat-label">Total P/L:</span><span class="stat-value" id="valPL">--</span></div>
                     <div class="stat-row"><span class="stat-label">Total Wagered:</span><span class="stat-value" id="valWagered">--</span></div>
@@ -411,6 +403,15 @@
                         <button id="tagArchiveBtn" onclick="toggleTagArchiveView()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:4px 8px; cursor:pointer; font-weight:bold;">ARCHIVES</button>
                     </div>
                     <div id="tagGridContainer" class="tag-grid"></div>
+                </div>
+
+                <!-- YEAR IN REVIEW -->
+                <div class="dash-card">
+                    <h3 class="dash-title">🏆 Year in Review</h3>
+                    <div class="yir-btn-row">
+                        <button class="yir-btn" onclick="openYearInReview(2026)">📅 2026 Review</button>
+                        <button class="yir-btn" onclick="openYearInReview(2027)">📅 2027 Review</button>
+                    </div>
                 </div>
                 
                 <!-- SPAWNS GROUP TRACKER -->
@@ -456,7 +457,10 @@
         <div class="modal-content" style="max-height: 85vh; overflow-y: auto;">
             <div class="modal-header" style="margin-bottom: 10px;">
                 <h3 id="yirModalTitle">Year in Review</h3>
-                <button class="modal-close" onclick="document.getElementById('yearReviewModal').style.display='none'">×</button>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button id="yirShareBtn" type="button" onclick="openYearInReviewShareCard(currentYirYear)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10.5px; padding:3px 8px; cursor:pointer; font-weight:bold;">📸 SHARE</button>
+                    <button class="modal-close" onclick="document.getElementById('yearReviewModal').style.display='none'">×</button>
+                </div>
             </div>
             <div class="yir-btn-row" style="margin-bottom: 12px;">
                 <button id="yirTab2026" class="yir-btn" style="padding: 6px 8px; font-size: 12px;" onclick="openYearInReview(2026)">2026</button>
@@ -518,6 +522,7 @@
                 <button class="modal-close" onclick="document.getElementById('shareCardModal').style.display='none'" style="font-size:22px;">×</button>
             </div>
             <div id="shareCardBody" style="background: var(--bg-base); border: 2px solid var(--border-accent); border-radius: 10px; padding: 12px;"></div>
+            <div id="shareCardActions" style="margin-top: 10px; display: none; gap: 8px;"></div>
         </div>
     </div>
     <script>
@@ -4579,6 +4584,8 @@ function openShareCard(dateStr, pendingOnly) {
                 </div>`;
 
             document.getElementById('shareCardBody').innerHTML = cardHtml;
+            let actionsEl = document.getElementById('shareCardActions');
+            if (actionsEl) { actionsEl.innerHTML = ''; actionsEl.style.display = 'none'; }
             document.getElementById('shareCardModal').style.display = 'flex';
         }
 
@@ -4737,17 +4744,193 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             openModal(`${year} • ${entity}`, bets, false);
         }
 
+        let currentYirYear = 2026;
+
+        function buildYearInReviewText(d) {
+            if (!d || d.totalBets === 0) return `Green Dot City • ${d ? d.year : ''} Year in Review\nNo settled bets logged yet.`;
+            let lines = [
+                `🟢 GREEN DOT CITY — ${d.year} YEAR IN REVIEW`,
+                `Net P/L: ${formatPL(d.totalPL)} | ${d.record} | ROI: ${d.roi} ($${d.totalWagered.toFixed(0)} wagered)`
+            ];
+            if (d.topSports.length) {
+                lines.push('', '🔥 Top Sports:');
+                d.topSports.forEach((s, i) => lines.push(`${i + 1}. ${s.name}: ${formatPL(s.pl)} (${s.w}-${s.l}-${s.p})`));
+            }
+            if (d.bottomSports.length) {
+                lines.push('', '🧊 Coldest Sports:');
+                d.bottomSports.forEach((s, i) => lines.push(`${i + 1}. ${s.name}: ${formatPL(s.pl)} (${s.w}-${s.l}-${s.p})`));
+            }
+            if (d.topEntities.length) {
+                lines.push('', '⭐ Top Players/Teams:');
+                d.topEntities.forEach((e, i) => lines.push(`${i + 1}. ${e.name}: ${formatPL(e.pl)} (${e.bets})`));
+            }
+            if (d.bottomEntities.length) {
+                lines.push('', '💀 Worst Players/Teams:');
+                d.bottomEntities.forEach((e, i) => lines.push(`${i + 1}. ${e.name}: ${formatPL(e.pl)} (${e.bets})`));
+            }
+            if (d.bestDay || d.bestWeek || d.hofBets.length) {
+                lines.push('', `🏆 ${d.year} Hall of Fame:`);
+                if (d.bestDay) lines.push(`• Best Day: ${d.bestDay.date} (${formatPL(d.bestDay.pl)})`);
+                if (d.bestWeek) lines.push(`• Best Week: ${d.bestWeek.weekOf} (${formatPL(d.bestWeek.pl)})`);
+                d.hofBets.forEach(m => {
+                    let cleanDet = parseBetMeta(m.details).cleanDetails;
+                    lines.push(`• ${m.date.substring(5)} ${m.team1}${cleanDet ? ' (' + cleanDet + ')' : ''}: ${formatPL(m.pl)}`);
+                });
+            }
+            return lines.join('\n');
+        }
+
+        function copyYearInReviewText(year, btn) {
+            const d = computeYearInReviewData(year, rawBetsData);
+            const txt = buildYearInReviewText(d);
+            const done = () => {
+                if (!btn) return;
+                const orig = btn.textContent;
+                btn.textContent = '✓ Copied!';
+                setTimeout(() => { btn.textContent = orig; }, 1600);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(txt).then(done).catch(() => {
+                    try {
+                        let ta = document.createElement('textarea');
+                        ta.value = txt;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        done();
+                    } catch (e) {}
+                });
+            } else {
+                try {
+                    let ta = document.createElement('textarea');
+                    ta.value = txt;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    done();
+                } catch (e) {}
+            }
+        }
+
+        function textYearInReview(year, btn) {
+            const d = computeYearInReviewData(year, rawBetsData);
+            const txt = buildYearInReviewText(d);
+            if (navigator.share) {
+                navigator.share({ title: `Green Dot City • ${year} Year in Review`, text: txt }).catch(() => {});
+            } else {
+                const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+                const sep = isIos ? '&' : '?';
+                try {
+                    window.location.href = `sms:${sep}body=${encodeURIComponent(txt)}`;
+                } catch (e) {
+                    copyYearInReviewText(year, btn);
+                }
+            }
+        }
+
+        function openYearInReviewShareCard(year) {
+            const d = computeYearInReviewData(year, rawBetsData);
+            if (d.totalBets === 0) return;
+
+            const plStr = formatPL(d.totalPL);
+            const miniList = (rows, isSport) => {
+                if (!rows.length) return `<div style="font-size:10px; opacity:0.55;">—</div>`;
+                return rows.map((r, i) => {
+                    let p = formatPL(r.pl);
+                    let sub = isSport ? ` (${r.w}-${r.l})` : ` (${r.bets})`;
+                    return `<div style="display:flex; justify-content:space-between; gap:6px; font-size:10.5px; line-height:1.35;">
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${i + 1}. <strong>${r.name}</strong><span style="opacity:0.65; font-size:9.5px;">${sub}</span></span>
+                        <span style="color:${getColor(p)}; font-weight:800; flex-shrink:0;">${p}</span>
+                    </div>`;
+                }).join('');
+            };
+
+            const hofHtml = d.hofBets.length
+                ? d.hofBets.map(m => {
+                    let cleanDet = parseBetMeta(m.details).cleanDetails;
+                    return `<div style="display:flex; justify-content:space-between; gap:6px; font-size:10px; line-height:1.35;">
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${(m.date || '').substring(5)} • <strong>${m.team1}</strong>${cleanDet ? ' <span style="opacity:0.75;">(' + cleanDet + ')</span>' : ''}</span>
+                        <span style="color:var(--win-text); font-weight:800; flex-shrink:0;">${formatPL(m.pl)}</span>
+                    </div>`;
+                }).join('')
+                : `<div style="font-size:10px; opacity:0.6;">No $300+ hits in ${year} yet.</div>`;
+
+            const cardHtml = `
+                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--border-accent); padding-bottom:6px; margin-bottom:8px;">
+                    <div style="font-size:13px; font-weight:800; color:var(--text-label); text-transform:uppercase; letter-spacing:0.5px;">Green Dot City</div>
+                    <div style="font-size:12px; font-weight:800; color:var(--text-main);">🏆 ${year} Year in Review</div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:8px; text-align:center;">
+                    <div style="background:var(--panel-bg); border:1px solid var(--input-border); border-radius:6px; padding:5px 4px;">
+                        <div style="font-size:9px; opacity:0.65; text-transform:uppercase; font-weight:700;">Net P/L</div>
+                        <div style="font-size:13px; font-weight:900; color:${getColor(plStr)};">${plStr}</div>
+                    </div>
+                    <div style="background:var(--panel-bg); border:1px solid var(--input-border); border-radius:6px; padding:5px 4px;">
+                        <div style="font-size:9px; opacity:0.65; text-transform:uppercase; font-weight:700;">Record</div>
+                        <div style="font-size:13px; font-weight:900;">${d.record}</div>
+                    </div>
+                    <div style="background:var(--panel-bg); border:1px solid var(--input-border); border-radius:6px; padding:5px 4px;">
+                        <div style="font-size:9px; opacity:0.65; text-transform:uppercase; font-weight:700;">ROI</div>
+                        <div style="font-size:13px; font-weight:900; color:${getColor(plStr)};">${d.roi}</div>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
+                    <div>
+                        <div style="font-size:9.5px; font-weight:800; color:var(--win-text); text-transform:uppercase; margin-bottom:3px;">🔥 Top 3 Sports</div>
+                        ${miniList(d.topSports, true)}
+                    </div>
+                    <div>
+                        <div style="font-size:9.5px; font-weight:800; color:var(--loss-text); text-transform:uppercase; margin-bottom:3px;">🧊 Bottom 3 Sports</div>
+                        ${miniList(d.bottomSports, true)}
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
+                    <div>
+                        <div style="font-size:9.5px; font-weight:800; color:var(--win-text); text-transform:uppercase; margin-bottom:3px;">⭐ Top 5 Entities</div>
+                        ${miniList(d.topEntities, false)}
+                    </div>
+                    <div>
+                        <div style="font-size:9.5px; font-weight:800; color:var(--loss-text); text-transform:uppercase; margin-bottom:3px;">💀 Bottom 5 Entities</div>
+                        ${miniList(d.bottomEntities, false)}
+                    </div>
+                </div>
+                <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                        <span style="font-size:9.5px; font-weight:800; color:var(--text-label); text-transform:uppercase;">🏆 ${year} Hall of Fame ($300+)</span>
+                        ${d.bestDay ? `<span style="font-size:9.5px; opacity:0.8;">Best Day: <strong style="color:var(--win-text);">${formatPL(d.bestDay.pl)}</strong></span>` : ''}
+                    </div>
+                    ${hofHtml}
+                </div>
+            `;
+
+            document.getElementById('shareCardBody').innerHTML = cardHtml;
+            let actionsEl = document.getElementById('shareCardActions');
+            if (actionsEl) {
+                actionsEl.innerHTML = `
+                    <button type="button" class="yir-btn" style="padding:8px 10px; font-size:12px;" onclick="textYearInReview(${year}, this)">💬 Text / Share</button>
+                    <button type="button" class="yir-btn" style="padding:8px 10px; font-size:12px;" onclick="copyYearInReviewText(${year}, this)">📋 Copy Text</button>
+                `;
+                actionsEl.style.display = 'flex';
+            }
+            document.getElementById('shareCardModal').style.display = 'flex';
+        }
+
         function openYearInReview(year) {
+            currentYirYear = year;
             const modal = document.getElementById('yearReviewModal');
             const titleEl = document.getElementById('yirModalTitle');
             const bodyEl = document.getElementById('yirModalBody');
             const tab26 = document.getElementById('yirTab2026');
             const tab27 = document.getElementById('yirTab2027');
+            const shareBtn = document.getElementById('yirShareBtn');
             if (tab26) tab26.classList.toggle('active', year === 2026);
             if (tab27) tab27.classList.toggle('active', year === 2027);
             if (titleEl) titleEl.textContent = `🏆 ${year} Year in Review`;
 
             const d = computeYearInReviewData(year, rawBetsData);
+            if (shareBtn) shareBtn.style.display = d.totalBets > 0 ? 'inline-block' : 'none';
             if (d.totalBets === 0) {
                 bodyEl.innerHTML = `<div style="text-align:center; padding:24px 10px; opacity:0.75; font-size:13px;">No settled bets logged for ${year} yet.</div>`;
                 modal.style.display = 'flex';
