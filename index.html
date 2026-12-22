@@ -1819,6 +1819,15 @@ let autoSettlingKeys = new Set();
             return false;
         }
 
+        function normalizeAthleteName(str) {
+            return String(str || '')
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .replace(/\b([a-z]{2,})\s+[a-z]\.?\s+([a-z]{2,})\b/g, '$1 $2')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
         function isAthleteMatch(athleteObj, entityStr) {
             let target = (entityStr || '').toLowerCase().trim();
             if (target.length < 4) return false;
@@ -1827,9 +1836,17 @@ let autoSettlingKeys = new Set();
             if (aName === target || sName === target) return true;
             if (aName.length > 3 && target.includes(aName)) return true;
             if (sName.length > 3 && target.includes(sName)) return true;
-            let escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            let normTarget = normalizeAthleteName(target);
+            let normA = normalizeAthleteName(aName);
+            let normS = normalizeAthleteName(sName);
+            if (normTarget.length >= 4) {
+                if (normA === normTarget || normS === normTarget) return true;
+                if (normA.length > 3 && normTarget.includes(normA)) return true;
+                if (normS.length > 3 && normTarget.includes(normS)) return true;
+            }
+            let escaped = normTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             let re = new RegExp(`\\b${escaped}\\b`, 'i');
-            return (aName.length > 3 && re.test(aName)) || (sName.length > 3 && re.test(sName));
+            return (normA.length > 3 && re.test(normA)) || (normS.length > 3 && re.test(normS));
         }
 
         function fetchLiveScores(pendingItems) {
@@ -5543,10 +5560,10 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             return null;
         }
 
-        function autoLinkEspnForParsedBet(bet) {
+        async function autoLinkEspnForParsedBet(bet) {
             const seq = ++slipAutoLinkSeq;
             const dateStr = (bet.date || document.getElementById('date').value || '').replace(/-/g, '');
-            if (!dateStr) return Promise.resolve([]);
+            if (!dateStr) return [];
 
             const sportsNeeded = new Set();
             if (bet.sport && espnSportMap[bet.sport]) sportsNeeded.add(bet.sport);
@@ -5555,10 +5572,10 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     if (l.sport && espnSportMap[l.sport]) sportsNeeded.add(l.sport);
                 });
             }
-            if (sportsNeeded.size === 0) return Promise.resolve([]);
+            if (sportsNeeded.size === 0) return [];
 
             const eventsBySport = {};
-            const fetches = Array.from(sportsNeeded).map(sp => {
+            await Promise.all(Array.from(sportsNeeded).map(sp => {
                 let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sp].api}/scoreboard?dates=${dateStr}&limit=500`;
                 if (sp === 'NCAAB') url += '&groups=50';
                 if (sp === 'NCAAF') url += '&groups=80';
@@ -5566,69 +5583,159 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     .then(r => r.json())
                     .then(d => { eventsBySport[sp] = d.events || []; })
                     .catch(() => { eventsBySport[sp] = []; });
-            });
+            }));
+            if (seq !== slipAutoLinkSeq) return [];
 
-            return Promise.all(fetches).then(() => {
-                if (seq !== slipAutoLinkSeq) return [];
-                const linkedKeys = [];
-                const seen = new Set();
+            const linkedKeys = [];
+            const seen = new Set();
+            function addMatched(sp, ev) {
+                if (!ev || !ev.id) return;
+                const key = `${sp}:${ev.id}`;
+                if (seen.has(key)) return;
+                seen.add(key);
+                linkedKeys.push(key);
+                linkerEventCache[key] = ev;
+            }
 
-                function addMatched(sp, ev) {
-                    if (!ev || !ev.id) return;
-                    const key = `${sp}:${ev.id}`;
-                    if (seen.has(key)) return;
-                    seen.add(key);
-                    linkedKeys.push(key);
-                    linkerEventCache[key] = ev;
-                }
+            // Collect player prop items needing roster-backed ESPN game lookup
+            const playerTargets = [];
+            const fallbackTargets = [];
 
-                if (bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0) {
-                    bet.legs.forEach(lg => {
-                        const spList = (lg.sport && espnSportMap[lg.sport]) ? [lg.sport] : Array.from(sportsNeeded);
+            if (bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0) {
+                bet.legs.forEach((lg, legIdx) => {
+                    const spList = (lg.sport && espnSportMap[lg.sport]) ? [lg.sport] : Array.from(sportsNeeded);
+                    // First try direct team match on leg.entity (fast path for ML/Spread/Total legs)
+                    let directEv = null, directSp = null;
+                    if (lg.entity) {
+                        for (let s = 0; s < spList.length; s++) {
+                            const ev = matchTeamsToEvent(eventsBySport[spList[s]], [lg.entity]);
+                            if (ev) { directEv = ev; directSp = spList[s]; break; }
+                        }
+                    }
+                    if (directEv) {
+                        addMatched(directSp, directEv);
+                    } else {
                         const cands = [];
                         if (Array.isArray(lg.matchupTeams) && lg.matchupTeams.length >= 2) {
                             cands.push(`${lg.matchupTeams[0]} vs ${lg.matchupTeams[1]}`);
                         }
                         if (Array.isArray(lg.matchupTeams)) cands.push(...lg.matchupTeams);
-                        if (lg.entity) cands.push(lg.entity);
-
-                        for (let s = 0; s < spList.length; s++) {
-                            const sp = spList[s];
-                            const ev = matchTeamsToEvent(eventsBySport[sp], cands);
-                            if (ev) { addMatched(sp, ev); break; }
+                        if (lg.entity) {
+                            playerTargets.push({ spList, entity: lg.entity, play: lg.play || '', legIdx, fallbackCands: cands });
+                        } else if (cands.length > 0) {
+                            fallbackTargets.push({ spList, cands });
                         }
-                    });
-                } else {
-                    const sp = espnSportMap[bet.sport] ? bet.sport : Array.from(sportsNeeded)[0];
-                    const cands = [];
-                    if (Array.isArray(bet.matchupTeams) && bet.matchupTeams.length >= 2) {
-                        cands.push(`${bet.matchupTeams[0]} vs ${bet.matchupTeams[1]}`);
                     }
-                    if (bet.team1 && bet.team2) cands.push(`${bet.team1} vs ${bet.team2}`);
-                    if (Array.isArray(bet.matchupTeams)) cands.push(...bet.matchupTeams);
-                    if (bet.team1) cands.push(bet.team1);
-                    if (bet.team2) cands.push(bet.team2);
+                });
+            } else {
+                const sp = espnSportMap[bet.sport] ? bet.sport : Array.from(sportsNeeded)[0];
+                const cands = [];
+                if (Array.isArray(bet.matchupTeams) && bet.matchupTeams.length >= 2) {
+                    cands.push(`${bet.matchupTeams[0]} vs ${bet.matchupTeams[1]}`);
+                }
+                if (bet.team1 && bet.team2) cands.push(`${bet.team1} vs ${bet.team2}`);
+                if (Array.isArray(bet.matchupTeams)) cands.push(...bet.matchupTeams);
+                if (bet.team1) cands.push(bet.team1);
+                if (bet.team2) cands.push(bet.team2);
 
+                if (bet.betType === 'Prop' && bet.team1) {
+                    playerTargets.push({ spList: [sp], entity: bet.team1, play: bet.details || '', legIdx: -1, fallbackCands: cands });
+                } else {
                     const ev = matchTeamsToEvent(eventsBySport[sp], cands);
                     if (ev) addMatched(sp, ev);
                 }
+            }
 
-                if (linkedKeys.length > 0) {
-                    const joined = linkedKeys.join(',');
-                    document.getElementById('espnId').value = joined;
-                    const btnGame = document.getElementById('btnLinkGame');
-                    if (btnGame) { btnGame.textContent = '✅ Linked'; btnGame.style.backgroundColor = '#32CD32'; }
-                    const btnParlay = document.getElementById('btnLinkGameParlay');
-                    if (btnParlay) { btnParlay.textContent = `✅ Linked (${linkedKeys.length})`; btnParlay.style.backgroundColor = '#32CD32'; }
-                    refreshLinkedGameRosters(joined, bet.date || document.getElementById('date').value, bet.sport);
-                    const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
-                    setSlipStatus(`✅ Filled${qNote} • 🔗 Linked ${linkedKeys.length} ESPN game${linkedKeys.length === 1 ? '' : 's'}`, false);
-                } else {
-                    const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
-                    setSlipStatus(`✅ Filled${qNote} • Click 🔗 Link Game if needed`, false);
+            // Roster-backed lookup for player props on manageable slates (<= 20 games: NHL, NBA, NFL, MLB)
+            if (playerTargets.length > 0) {
+                const rosterSports = new Set();
+                playerTargets.forEach(pt => {
+                    pt.spList.forEach(sp => {
+                        if ((eventsBySport[sp] || []).length > 0 && (eventsBySport[sp] || []).length <= 20) {
+                            rosterSports.add(sp);
+                        }
+                    });
+                });
+
+                const rostersBySportEvent = {};
+                if (rosterSports.size > 0) {
+                    setSlipStatus('⏳ Matching players to ESPN games...', false);
+                    const rosterJobs = [];
+                    rosterSports.forEach(sp => {
+                        (eventsBySport[sp] || []).forEach(ev => {
+                            rosterJobs.push(
+                                fetchEventRosters(ev, sp)
+                                    .then(list => { rostersBySportEvent[`${sp}:${ev.id}`] = { sp, ev, list }; })
+                                    .catch(() => {})
+                            );
+                        });
+                    });
+                    await Promise.all(rosterJobs);
+                    if (seq !== slipAutoLinkSeq) return [];
                 }
-                return linkedKeys;
+
+                const legInputs = bet.parlay
+                    ? Array.from(document.querySelectorAll('#parlayLegsContainer input[type="text"]'))
+                    : [];
+
+                playerTargets.forEach(pt => {
+                    let matchedEntry = null;
+                    let matchedAth = null;
+                    for (let s = 0; s < pt.spList.length && !matchedEntry; s++) {
+                        const sp = pt.spList[s];
+                        const evs = eventsBySport[sp] || [];
+                        for (let eIdx = 0; eIdx < evs.length && !matchedEntry; eIdx++) {
+                            const entry = rostersBySportEvent[`${sp}:${evs[eIdx].id}`];
+                            if (!entry || !entry.list) continue;
+                            const ath = entry.list.find(a => isAthleteMatch(a, pt.entity));
+                            if (ath) {
+                                matchedEntry = entry;
+                                matchedAth = ath;
+                            }
+                        }
+                    }
+
+                    if (matchedEntry) {
+                        addMatched(matchedEntry.sp, matchedEntry.ev);
+                        // Clean up middle initials / accents in form input to match ESPN's exact displayName
+                        const canonical = matchedAth?.athlete?.displayName || '';
+                        if (canonical && canonical.toLowerCase() !== pt.entity.toLowerCase()) {
+                            if (pt.legIdx >= 0 && legInputs[pt.legIdx]) {
+                                legInputs[pt.legIdx].value = pt.play ? `${canonical} :: ${pt.play}` : canonical;
+                            } else if (pt.legIdx === -1) {
+                                const t1El = document.getElementById('team1');
+                                if (t1El) t1El.value = canonical;
+                            }
+                        }
+                    } else if (pt.fallbackCands.length > 0) {
+                        fallbackTargets.push({ spList: pt.spList, cands: pt.fallbackCands });
+                    }
+                });
+            }
+
+            // Fallback team match for any remaining items (e.g., NCAAB/NCAAF > 20 games or unlisted players)
+            fallbackTargets.forEach(ft => {
+                for (let s = 0; s < ft.spList.length; s++) {
+                    const ev = matchTeamsToEvent(eventsBySport[ft.spList[s]], ft.cands);
+                    if (ev) { addMatched(ft.spList[s], ev); break; }
+                }
             });
+
+            if (linkedKeys.length > 0) {
+                const joined = linkedKeys.join(',');
+                document.getElementById('espnId').value = joined;
+                const btnGame = document.getElementById('btnLinkGame');
+                if (btnGame) { btnGame.textContent = '✅ Linked'; btnGame.style.backgroundColor = '#32CD32'; }
+                const btnParlay = document.getElementById('btnLinkGameParlay');
+                if (btnParlay) { btnParlay.textContent = `✅ Linked (${linkedKeys.length})`; btnParlay.style.backgroundColor = '#32CD32'; }
+                refreshLinkedGameRosters(joined, bet.date || document.getElementById('date').value, bet.sport);
+                const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
+                setSlipStatus(`✅ Filled${qNote} • 🔗 Linked ${linkedKeys.length} ESPN game${linkedKeys.length === 1 ? '' : 's'}`, false);
+            } else {
+                const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
+                setSlipStatus(`✅ Filled${qNote} • Click 🔗 Link Game if needed`, false);
+            }
+            return linkedKeys;
         }
     </script>
 </body>
