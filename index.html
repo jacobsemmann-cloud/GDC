@@ -167,6 +167,14 @@
         .sb-sport-pill { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 1px 4px; font-size: 8.5px; font-weight: 800; color: var(--text-label); flex-shrink: 0; }
         .sb-verify-ok { display: inline-flex; align-items: center; gap: 2px; background: var(--win-color); color: var(--win-text); border: 1px solid var(--win-text); border-radius: 4px; padding: 0 5px; font-size: 9px; font-weight: 800; white-space: nowrap; }
         .sb-verify-warn { display: inline-flex; align-items: center; gap: 2px; background: rgba(255, 193, 7, 0.16); color: #e0a800; border: 1px solid rgba(255, 193, 7, 0.65); border-radius: 4px; padding: 0 5px; font-size: 9px; font-weight: 800; white-space: nowrap; }
+        .yir-btn-row { display: flex; gap: 8px; }
+        .yir-btn { flex: 1; padding: 9px 10px; border-radius: 7px; border: 1px solid var(--text-label); background: var(--bg-base); color: var(--text-label); font-size: 13px; font-weight: 800; cursor: pointer; transition: 0.15s; text-align: center; }
+        .yir-btn:hover, .yir-btn.active { background: var(--text-label); color: var(--bg-base); }
+        .yir-summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+        .yir-stat-box { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 8px; padding: 8px 10px; }
+        .yir-stat-lbl { font-size: 10px; text-transform: uppercase; opacity: 0.7; font-weight: 700; }
+        .yir-stat-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+        .yir-sec-hdr { color: var(--text-label); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; margin: 14px 0 6px 0; padding-bottom: 4px; border-bottom: 1px solid var(--input-border); }
     </style>
 </head>
 <body class="dark-mode">
@@ -337,7 +345,13 @@
                 </div>
 
                 <div class="dash-card">
-                    <h3 class="dash-title">Hall of Fame</h3>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid var(--input-border); padding-bottom: 5px;">
+                        <h3 class="dash-title" style="margin: 0; padding: 0; border: none;">Hall of Fame</h3>
+                        <div style="display: flex; gap: 5px;">
+                            <button onclick="openYearInReview(2026)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:3px 7px; cursor:pointer; font-weight:bold;">2026</button>
+                            <button onclick="openYearInReview(2027)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:3px 7px; cursor:pointer; font-weight:bold;">2027</button>
+                        </div>
+                    </div>
                     <div class="stat-row"><span class="stat-label">Best Day:</span><span class="stat-value" id="hofBestDay">--</span></div>
                     <div class="stat-row"><span class="stat-label">Best Week:</span><span class="stat-value" id="hofBestWeek">--</span></div>
                     <h4 style="color: var(--text-label); font-size: 13px; margin-top: 15px; margin-bottom: 5px; border-bottom: 1px solid var(--input-border); padding-bottom: 4px; text-transform: uppercase;">Monster Hits (>$300)</h4>
@@ -350,6 +364,14 @@
         <div id="viewDash" class="view-section">
             <div id="dashLoader" class="loading-text">Fetching data...</div>
             <div id="dashContainer" style="display:none;">
+
+                <div class="dash-card">
+                    <h3 class="dash-title">🏆 Year in Review</h3>
+                    <div class="yir-btn-row">
+                        <button class="yir-btn" onclick="openYearInReview(2026)">📅 2026 Review</button>
+                        <button class="yir-btn" onclick="openYearInReview(2027)">📅 2027 Review</button>
+                    </div>
+                </div>
 
                 <div class="dash-card">
                     <h3 class="dash-title">Overall</h3>
@@ -426,6 +448,21 @@
                 <button class="modal-close" onclick="closeModal()">×</button>
             </div>
             <div id="modalBetsList"></div>
+        </div>
+    </div>
+
+    <!-- YEAR IN REVIEW MODAL -->
+    <div id="yearReviewModal" class="modal-overlay">
+        <div class="modal-content" style="max-height: 85vh; overflow-y: auto;">
+            <div class="modal-header" style="margin-bottom: 10px;">
+                <h3 id="yirModalTitle">Year in Review</h3>
+                <button class="modal-close" onclick="document.getElementById('yearReviewModal').style.display='none'">×</button>
+            </div>
+            <div class="yir-btn-row" style="margin-bottom: 12px;">
+                <button id="yirTab2026" class="yir-btn" style="padding: 6px 8px; font-size: 12px;" onclick="openYearInReview(2026)">2026</button>
+                <button id="yirTab2027" class="yir-btn" style="padding: 6px 8px; font-size: 12px;" onclick="openYearInReview(2027)">2027</button>
+            </div>
+            <div id="yirModalBody"></div>
         </div>
     </div>
 
@@ -4550,6 +4587,7 @@ function openShareCard(dateStr, pendingOnly) {
             if (e.target == document.getElementById('betsModal')) closeModal(); 
             if (e.target == document.getElementById('gameLinkModal')) document.getElementById('gameLinkModal').style.display='none';
             if (e.target == document.getElementById('sportModal')) document.getElementById('sportModal').style.display='none';
+            if (e.target == document.getElementById('yearReviewModal')) document.getElementById('yearReviewModal').style.display='none';
 if (e.target == document.getElementById('shareCardModal')) document.getElementById('shareCardModal').style.display='none';
         }
 
@@ -4594,6 +4632,189 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             document.getElementById('hofBestDay').textContent = bestDayVal > 0 ? `${bestDay} (${formatPL(bestDayVal)})` : '--'; document.getElementById('hofBestDay').style.color = bestDayVal > 0 ? getColor(formatPL(bestDayVal)) : ''; document.getElementById('hofBestWeek').textContent = bestWeekVal > 0 ? `Week of ${bestWeek} (${formatPL(bestWeekVal)})` : '--'; document.getElementById('hofBestWeek').style.color = bestWeekVal > 0 ? getColor(formatPL(bestWeekVal)) : '';
             let monsters = rawBetsData.filter(b => b.pl >= 300).sort((a,b) => b.pl - a.pl);
             if (monsters.length === 0) { document.getElementById('hofMonsterBets').innerHTML = '<p style="font-size:13px;">No monster hits yet.</p>'; } else { let html = '<div class="table-wrapper"><table><tr><th>Date</th><th>Player/Team</th><th>Details</th><th class="text-right">Wager</th><th class="text-right">Won</th></tr>'; monsters.forEach(m => { let cleanDet = parseBetMeta(m.details).cleanDetails; html += `<tr><td>${m.date.substring(5)}</td><td>${m.team1}</td><td>${cleanDet}</td><td class="text-right">$${m.wager.toFixed(2)}</td><td class="text-right" style="color:var(--win-text); font-weight:bold;">${formatPL(m.pl)}</td></tr>`; }); document.getElementById('hofMonsterBets').innerHTML = html + '</table></div>'; }
+        }
+
+        function splitTopBottom(sortedDesc, limit) {
+            if (sortedDesc.length === 0) return { top: [], bottom: [] };
+            if (sortedDesc.length >= limit * 2) {
+                return {
+                    top: sortedDesc.slice(0, limit),
+                    bottom: sortedDesc.slice(-limit).reverse()
+                };
+            }
+            let positives = sortedDesc.filter(item => item.pl > 0);
+            let negatives = sortedDesc.filter(item => item.pl < 0).reverse();
+            let top = positives.slice(0, limit);
+            let bottom = negatives.slice(0, limit);
+            // If all items are non-negative or non-positive and we have > limit items, split cleanly without overlap
+            if (top.length === 0 && sortedDesc.length > 0 && bottom.length < sortedDesc.length) {
+                top = sortedDesc.slice(0, Math.min(limit, sortedDesc.length - bottom.length));
+            }
+            if (bottom.length === 0 && sortedDesc.length > top.length) {
+                bottom = sortedDesc.slice(top.length).reverse().slice(0, limit);
+            }
+            return { top, bottom };
+        }
+
+        function computeYearInReviewData(year, betsSource) {
+            const yearPrefix = `${year}-`;
+            const yearBets = (betsSource || []).filter(b => b.date && b.date.startsWith(yearPrefix) && (b.result === 'W' || b.result === 'L' || b.result === 'P'));
+
+            let totalPL = 0, totalWagered = 0, w = 0, l = 0, p = 0;
+            let sportMap = {};
+            let entityMap = {};
+            let dailyMap = {};
+
+            yearBets.forEach(bet => {
+                let pl = Number(bet.pl) || 0;
+                let wag = Number(bet.wager) || 0;
+                totalPL += pl;
+                totalWagered += wag;
+                if (bet.result === 'W') w++;
+                else if (bet.result === 'L') l++;
+                else if (bet.result === 'P') p++;
+
+                if (bet.date) dailyMap[bet.date] = (dailyMap[bet.date] || 0) + pl;
+
+                let sp = (bet.sport || 'OTHER').trim();
+                if (!sportMap[sp]) sportMap[sp] = { name: sp, bets: 0, w: 0, l: 0, p: 0, pl: 0 };
+                sportMap[sp].bets += 1;
+                sportMap[sp].pl += pl;
+                if (bet.result === 'W') sportMap[sp].w++;
+                else if (bet.result === 'L') sportMap[sp].l++;
+                else if (bet.result === 'P') sportMap[sp].p++;
+
+                getBetEntities(bet).forEach(ent => {
+                    if (!entityMap[ent]) entityMap[ent] = { name: ent, bets: 0, pl: 0 };
+                    entityMap[ent].bets += 1;
+                    entityMap[ent].pl += pl;
+                });
+            });
+
+            let bestDay = null, bestDayVal = -Infinity, weeklyTotals = {};
+            Object.entries(dailyMap).forEach(([dateStr, pl]) => {
+                if (pl > bestDayVal) { bestDayVal = pl; bestDay = dateStr; }
+                let d = new Date(dateStr + 'T00:00:00');
+                let sun = new Date(d);
+                sun.setDate(d.getDate() - d.getDay());
+                let wk = `${sun.getFullYear()}-${String(sun.getMonth() + 1).padStart(2, '0')}-${String(sun.getDate()).padStart(2, '0')}`;
+                weeklyTotals[wk] = (weeklyTotals[wk] || 0) + pl;
+            });
+            let bestWeek = null, bestWeekVal = -Infinity;
+            Object.entries(weeklyTotals).forEach(([wk, pl]) => {
+                if (pl > bestWeekVal) { bestWeekVal = pl; bestWeek = wk; }
+            });
+
+            let sportsDesc = Object.values(sportMap).sort((a, b) => b.pl - a.pl);
+            let entitiesDesc = Object.values(entityMap).sort((a, b) => b.pl - a.pl);
+            let sportSplit = splitTopBottom(sportsDesc, 3);
+            let entitySplit = splitTopBottom(entitiesDesc, 5);
+            let hofBets = yearBets.filter(b => (Number(b.pl) || 0) >= 300).sort((a, b) => b.pl - a.pl);
+
+            return {
+                year,
+                totalBets: yearBets.length,
+                totalPL,
+                totalWagered,
+                roi: totalWagered > 0 ? ((totalPL / totalWagered) * 100).toFixed(2) + '%' : '0.00%',
+                record: `${w}-${l}-${p}`,
+                bestDay: bestDayVal > 0 ? { date: bestDay, pl: bestDayVal } : null,
+                bestWeek: bestWeekVal > 0 ? { weekOf: bestWeek, pl: bestWeekVal } : null,
+                topSports: sportSplit.top,
+                bottomSports: sportSplit.bottom,
+                topEntities: entitySplit.top,
+                bottomEntities: entitySplit.bottom,
+                hofBets
+            };
+        }
+
+        function showYearEntityBets(year, entity) {
+            const prefix = `${year}-`;
+            const bets = rawBetsData.filter(b =>
+                b.date && b.date.startsWith(prefix) &&
+                getBetEntities(b).has(entity)
+            ).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+            openModal(`${year} • ${entity}`, bets, false);
+        }
+
+        function openYearInReview(year) {
+            const modal = document.getElementById('yearReviewModal');
+            const titleEl = document.getElementById('yirModalTitle');
+            const bodyEl = document.getElementById('yirModalBody');
+            const tab26 = document.getElementById('yirTab2026');
+            const tab27 = document.getElementById('yirTab2027');
+            if (tab26) tab26.classList.toggle('active', year === 2026);
+            if (tab27) tab27.classList.toggle('active', year === 2027);
+            if (titleEl) titleEl.textContent = `🏆 ${year} Year in Review`;
+
+            const d = computeYearInReviewData(year, rawBetsData);
+            if (d.totalBets === 0) {
+                bodyEl.innerHTML = `<div style="text-align:center; padding:24px 10px; opacity:0.75; font-size:13px;">No settled bets logged for ${year} yet.</div>`;
+                modal.style.display = 'flex';
+                return;
+            }
+
+            function renderSportTable(rows, emptyMsg) {
+                if (!rows.length) return `<p style="font-size:12px; opacity:0.7; margin:4px 0 8px;">${emptyMsg}</p>`;
+                let html = '<div class="table-wrapper"><table><tr><th>Sport</th><th class="text-right">Record</th><th class="text-right">P/L</th></tr>';
+                rows.forEach(r => {
+                    let plTxt = formatPL(r.pl);
+                    html += `<tr><td style="font-weight:bold;">${r.name}</td><td class="text-right">${r.w}-${r.l}-${r.p}</td><td class="text-right" style="color:${getColor(plTxt)}; font-weight:bold;">${plTxt}</td></tr>`;
+                });
+                return html + '</table></div>';
+            }
+
+            function renderEntityTable(rows, emptyMsg) {
+                if (!rows.length) return `<p style="font-size:12px; opacity:0.7; margin:4px 0 8px;">${emptyMsg}</p>`;
+                let html = '<div class="table-wrapper"><table><tr><th>Player / Team</th><th class="text-right">Bets</th><th class="text-right">P/L</th></tr>';
+                rows.forEach(r => {
+                    let plTxt = formatPL(r.pl);
+                    let safeEnt = r.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    html += `<tr class="clickable-row" onclick="showYearEntityBets(${year}, '${safeEnt}')"><td style="text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px;">${r.name}</td><td class="text-right">${r.bets}</td><td class="text-right" style="color:${getColor(plTxt)}; font-weight:bold;">${plTxt}</td></tr>`;
+                });
+                return html + '</table></div>';
+            }
+
+            function renderHofTable(bets) {
+                if (!bets.length) return `<p style="font-size:12px; opacity:0.7; margin:4px 0 8px;">No Hall of Fame hits ($300+) in ${year} yet.</p>`;
+                let html = '<div class="table-wrapper"><table><tr><th>Date</th><th>Player/Team</th><th>Details</th><th class="text-right">Wager</th><th class="text-right">Won</th></tr>';
+                bets.forEach(m => {
+                    let cleanDet = parseBetMeta(m.details).cleanDetails;
+                    html += `<tr><td>${(m.date || '').substring(5)}</td><td>${m.team1}</td><td>${cleanDet}</td><td class="text-right">$${Number(m.wager || 0).toFixed(2)}</td><td class="text-right" style="color:var(--win-text); font-weight:bold;">${formatPL(m.pl)}</td></tr>`;
+                });
+                return html + '</table></div>';
+            }
+
+            let plStr = formatPL(d.totalPL);
+            let bestDayHtml = d.bestDay ? `${d.bestDay.date} (${formatPL(d.bestDay.pl)})` : '--';
+            let bestWeekHtml = d.bestWeek ? `Week of ${d.bestWeek.weekOf} (${formatPL(d.bestWeek.pl)})` : '--';
+
+            bodyEl.innerHTML = `
+                <div class="yir-summary-grid">
+                    <div class="yir-stat-box"><div class="yir-stat-lbl">Net P/L</div><div class="yir-stat-val" style="color:${getColor(plStr)};">${plStr}</div></div>
+                    <div class="yir-stat-box"><div class="yir-stat-lbl">Record</div><div class="yir-stat-val">${d.record}</div></div>
+                    <div class="yir-stat-box"><div class="yir-stat-lbl">Wagered</div><div class="yir-stat-val">$${d.totalWagered.toFixed(2)}</div></div>
+                    <div class="yir-stat-box"><div class="yir-stat-lbl">ROI</div><div class="yir-stat-val" style="color:${getColor(plStr)};">${d.roi}</div></div>
+                </div>
+
+                <div class="yir-sec-hdr">🔥 Top 3 Most Profitable Sports</div>
+                ${renderSportTable(d.topSports, 'No profitable sports yet.')}
+
+                <div class="yir-sec-hdr">🧊 Bottom 3 Least Profitable Sports</div>
+                ${renderSportTable(d.bottomSports, 'No losing sports yet.')}
+
+                <div class="yir-sec-hdr">⭐ Top 5 Most Profitable Players / Teams</div>
+                ${renderEntityTable(d.topEntities, 'No profitable players/teams yet.')}
+
+                <div class="yir-sec-hdr">💀 Bottom 5 Least Profitable Players / Teams</div>
+                ${renderEntityTable(d.bottomEntities, 'No losing players/teams yet.')}
+
+                <div class="yir-sec-hdr">🏆 ${year} Hall of Fame ($300+ Hits)</div>
+                <div class="stat-row" style="font-size:12px;"><span class="stat-label">Best Day:</span><span class="stat-value" style="color:${d.bestDay ? 'var(--win-text)' : ''};">${bestDayHtml}</span></div>
+                <div class="stat-row" style="font-size:12px; margin-bottom:8px;"><span class="stat-label">Best Week:</span><span class="stat-value" style="color:${d.bestWeek ? 'var(--win-text)' : ''};">${bestWeekHtml}</span></div>
+                ${renderHofTable(d.hofBets)}
+            `;
+            modal.style.display = 'flex';
         }
 
         function updateCalendarSummaries(month, year) {
