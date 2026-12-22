@@ -162,6 +162,9 @@
         .sb-wheel-ring { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--input-border); display: inline-flex; justify-content: center; align-items: center; flex-shrink: 0; }
         .sb-wheel-dot { width: 8px; height: 8px; background: var(--panel-bg); border-radius: 50%; }
         .sb-bet-stats { font-size: 9.5px; opacity: 0.8; margin-top: 3px; line-height: 1.3; }
+        .sb-sport-pill { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 4px; padding: 1px 4px; font-size: 8.5px; font-weight: 800; color: var(--text-label); }
+        .sb-verify-ok { display: inline-flex; align-items: center; gap: 2px; background: var(--win-color); color: var(--win-text); border: 1px solid var(--win-text); border-radius: 4px; padding: 0 5px; font-size: 9px; font-weight: 800; white-space: nowrap; }
+        .sb-verify-warn { display: inline-flex; align-items: center; gap: 2px; background: rgba(255, 193, 7, 0.16); color: #e0a800; border: 1px solid rgba(255, 193, 7, 0.65); border-radius: 4px; padding: 0 5px; font-size: 9px; font-weight: 800; white-space: nowrap; }
     </style>
 </head>
 <body class="dark-mode">
@@ -251,20 +254,14 @@
         <div id="viewPending" class="view-section">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom: 8px; border-bottom: 1px solid var(--input-border); padding-bottom: 6px; flex-wrap:wrap;">
                 <h3 style="margin: 0; color: var(--text-label); font-size: 15px; text-transform: uppercase; font-weight: 800;">Pending Bets</h3>
-                <div style="display:flex; align-items:center; gap:6px;">
-                    <div class="pending-seg" role="group" aria-label="Pending view mode">
-                        <button type="button" id="btnPendingStd" class="pending-seg-btn active" onclick="setPendingViewMode('standard')">Standard</button>
-                        <button type="button" id="btnPendingSb" class="pending-seg-btn" onclick="setPendingViewMode('scoreboard')">Scoreboard</button>
-                    </div>
-                    <button id="pendingToggleAllBtn" onclick="toggleAllPendingGroups()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:4px 7px; cursor:pointer; font-weight:bold;">MINIMIZE ALL</button>
-                </div>
-            </div>
-            <div id="scoreboardToolbar" style="display:none; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
                 <div class="pending-seg" role="group" aria-label="Scoreboard sort mode">
                     <button type="button" id="btnSbSortTime" class="pending-seg-btn active" onclick="setScoreboardSortMode('time')">🔴 Live / Time</button>
                     <button type="button" id="btnSbSortSport" class="pending-seg-btn" onclick="setScoreboardSortMode('sport')">🏆 By Sport</button>
                 </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
                 <span id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8;"></span>
+                <button type="button" onclick="openPendingShareCard()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:2px 7px; cursor:pointer; font-weight:bold;">📸 CARD</button>
             </div>
             <div id="pendingBetsList"><div class="loading-text">Fetching data...</div></div>
         </div>
@@ -507,10 +504,9 @@
         let tempLinkedGameIds = new Set();
         let currentSportModalTarget = '';
         
-        // Tag Archive & Pending Scoreboard View State
+        // Tag Archive & Pending Scoreboard Sort State
         let archivedTags = JSON.parse(localStorage.getItem('archivedTags') || '[]');
         let showingArchivedTags = false;
-        let pendingViewMode = localStorage.getItem('pendingViewMode') || 'standard';
         let scoreboardSortMode = localStorage.getItem('scoreboardSortMode') || 'time';
 
         // ESPN API & Web Slugs Mapping
@@ -748,36 +744,6 @@
             });
         };
 
-        function togglePendingGroup(headerEl) {
-            let container = headerEl.nextElementSibling;
-            let icon = headerEl.querySelector('.toggle-icon');
-            let statsEl = headerEl.querySelector('.group-stats');
-            
-            if (container.style.display === 'none') {
-                container.style.display = 'flex';
-                icon.textContent = '▼';
-                if(statsEl) statsEl.style.display = 'none';
-            } else {
-                container.style.display = 'none';
-                icon.textContent = '▶';
-                if(statsEl) statsEl.style.display = 'inline';
-            }
-        }
-
-        function toggleAllPendingGroups() {
-            let btn = document.getElementById('pendingToggleAllBtn');
-            let isMinimizing = btn.textContent.includes('MINIMIZE');
-            let groups = document.querySelectorAll('.pending-cards-container');
-            let icons = document.querySelectorAll('.pending-sport-group .toggle-icon');
-            let stats = document.querySelectorAll('.pending-sport-group .group-stats');
-            
-            groups.forEach(g => g.style.display = isMinimizing ? 'none' : 'flex');
-            icons.forEach(i => i.textContent = isMinimizing ? '▶' : '▼');
-            stats.forEach(s => s.style.display = isMinimizing ? 'inline' : 'none');
-            
-            btn.textContent = isMinimizing ? 'EXPAND ALL' : 'MINIMIZE ALL';
-        }
-
         // SPAWNS LOGIC
         function toggleSpawnsMode() {
             let isSpawns = document.getElementById('team1').value.trim().toUpperCase() === 'SPAWNS';
@@ -812,6 +778,217 @@
         }
 
         let currentLinkerEvents = [];
+        let linkerEventCache = {};
+        const espnRosterCache = {};
+        let linkedGameRosterEntries = [];
+        let linkedRosterFetchSeq = 0;
+
+        function extractRosterAthletes(data, teamAbbr, sport) {
+            let out = [];
+            let list = data && Array.isArray(data.athletes) ? data.athletes : [];
+            list.forEach(entry => {
+                if (entry && Array.isArray(entry.items)) {
+                    entry.items.forEach(item => {
+                        if (item && (item.displayName || item.fullName)) {
+                            out.push({
+                                athlete: {
+                                    id: item.id,
+                                    displayName: item.displayName || item.fullName,
+                                    shortName: item.shortName || item.displayName || item.fullName
+                                },
+                                teamAbbr: teamAbbr || '',
+                                sport: sport || ''
+                            });
+                        }
+                    });
+                } else if (entry && (entry.displayName || entry.fullName)) {
+                    out.push({
+                        athlete: {
+                            id: entry.id,
+                            displayName: entry.displayName || entry.fullName,
+                            shortName: entry.shortName || entry.displayName || entry.fullName
+                        },
+                        teamAbbr: teamAbbr || '',
+                        sport: sport || ''
+                    });
+                }
+            });
+            return out;
+        }
+
+        function fetchTeamRoster(sport, teamId, teamAbbr) {
+            if (!sport || !teamId || !espnSportMap[sport]) return Promise.resolve([]);
+            let key = `${sport}_${teamId}`;
+            if (!espnRosterCache[key]) {
+                let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sport].api}/teams/${teamId}/roster`;
+                espnRosterCache[key] = fetch(url)
+                    .then(r => r.json())
+                    .then(data => extractRosterAthletes(data, teamAbbr, sport))
+                    .catch(() => []);
+            }
+            return espnRosterCache[key];
+        }
+
+        function fetchEventRosters(matchedEvent, sport) {
+            let comps = matchedEvent?.competitions?.[0]?.competitors || [];
+            let promises = comps.map(c => fetchTeamRoster(sport, c?.team?.id, c?.team?.abbreviation || ''));
+            return Promise.all(promises).then(lists => lists.flat());
+        }
+
+        function isPropPlaySupported(playStr, sport) {
+            if (!parsePropTarget(playStr, sport)) return false;
+            const probeMap = {
+                'NFL':   [['YDS','passing'],['TD','passing'],['INT','passing'],['C/ATT','passing'],['YDS','rushing'],['TD','rushing'],['CAR','rushing'],['YDS','receiving'],['REC','receiving'],['TD','receiving'],['TGTS','receiving'],['SACKS','defensive'],['TOT','defensive'],['ANYTIME_TD',''],['RUSH_REC_YDS','']],
+                'NCAAF': [['YDS','passing'],['TD','passing'],['INT','passing'],['C/ATT','passing'],['YDS','rushing'],['TD','rushing'],['CAR','rushing'],['YDS','receiving'],['REC','receiving'],['TD','receiving'],['TGTS','receiving'],['SACKS','defensive'],['TOT','defensive'],['ANYTIME_TD',''],['RUSH_REC_YDS','']],
+                'NBA':   [['PTS',''],['REB',''],['AST',''],['3PT',''],['3PM',''],['STL',''],['BLK',''],['TO',''],['PRA',''],['PR',''],['PA',''],['RA','']],
+                'NCAAB': [['PTS',''],['REB',''],['AST',''],['3PT',''],['3PM',''],['STL',''],['BLK',''],['TO',''],['PRA',''],['PR',''],['PA',''],['RA','']],
+                'NHL':   [['G',''],['A',''],['PTS',''],['SOG',''],['BLK',''],['SV','']],
+                'MLB':   [['H','batting'],['R','batting'],['RBI','batting'],['HR','batting'],['BB','batting'],['K','pitching'],['SO','pitching'],['ER','pitching'],['IP','pitching'],['HRR','']]
+            };
+            let probes = probeMap[sport] || [['PTS',''],['YDS',''],['REB',''],['AST',''],['G','']];
+            return probes.some(([lbl, cat]) => doesStatMatchPropPlay(playStr, lbl, cat, sport));
+        }
+
+        function buildVerifyBadgeHtml(v) {
+            if (!v) return '';
+            if (v.status === 'ok') {
+                let tip = `Verified: ${v.matchedName}${v.teamAbbr ? ' (' + v.teamAbbr + ')' : ''} — tracked for live pace & auto-settle`;
+                return `<span class="sb-verify-ok" title="${tip.replace(/"/g, '&quot;')}">✓ ${v.teamAbbr || 'Tracked'}</span>`;
+            }
+            if (v.status === 'bad_stat') {
+                let tip = `Player matched (${v.matchedName}${v.teamAbbr ? ', ' + v.teamAbbr : ''}), but play wording won't auto-track`;
+                return `<span class="sb-verify-warn" title="${tip.replace(/"/g, '&quot;')}">⚠ Stat?</span>`;
+            }
+            let tip = `Player not found on linked game roster(s) — check spelling or linked game`;
+            return `<span class="sb-verify-warn" title="${tip.replace(/"/g, '&quot;')}">⚠ Name?</span>`;
+        }
+
+        function verifyBetPreGameProps(bet, matchedEntries) {
+            let preEntries = (matchedEntries || []).filter(e => e.event?.status?.type?.state === 'pre');
+            if (!bet || preEntries.length === 0) return Promise.resolve({ straightBadge: '', legBadges: {} });
+
+            let propKeywordRegex = /\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|anytime|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hrr|hr|hrs|home runs?|rbi|rbis|hits?|strikeouts?|ks?|so|pass|passing|rush|rushing|atg|steals?|stl|blocks?|blk|turnovers?|sacks?|tackles?|tkl|carries|int|ints|interceptions?|goals?)\b/i;
+            let meta = parseBetMeta(bet.details);
+            let isParlay = !!bet.parlay;
+            let isSpawns = (bet.team1 || '').trim().toUpperCase() === 'SPAWNS';
+
+            let isTeamLegInAnyEntry = (entityStr, playStr) => {
+                if (propKeywordRegex.test(playStr || '')) return false;
+                return matchedEntries.some(e => {
+                    let comps = e.event?.competitions?.[0]?.competitors || [];
+                    let h = comps.find(c => c.homeAway === 'home');
+                    let a = comps.find(c => c.homeAway === 'away');
+                    return h && a && isGameMatch(h.team, a.team, entityStr);
+                });
+            };
+
+            let targets = [];
+            if (isParlay && meta.cleanDetails) {
+                parseParlayLegs(meta.cleanDetails, isSpawns).forEach((leg, lIdx) => {
+                    let ent = leg.hasSplit ? leg.entity : leg.text;
+                    if (!ent || isTeamLegInAnyEntry(ent, leg.play)) return;
+                    targets.push({ lIdx, entity: ent, play: leg.play });
+                });
+            } else if (!isParlay && (bet.betType === 'Prop' || propKeywordRegex.test(meta.cleanDetails))) {
+                let ent = (bet.team1 || '').trim();
+                if (ent && !isTeamLegInAnyEntry(ent, meta.cleanDetails)) {
+                    targets.push({ lIdx: -1, entity: ent, play: meta.cleanDetails });
+                }
+            }
+
+            if (targets.length === 0) return Promise.resolve({ straightBadge: '', legBadges: {} });
+
+            return Promise.all(preEntries.map(e => fetchEventRosters(e.event, e.sport).then(list => ({ sport: e.sport, roster: list }))))
+                .then(rosterGroups => {
+                    let allAthletes = rosterGroups.flatMap(g => g.roster);
+                    // Only flag missing if at least one roster loaded successfully
+                    if (allAthletes.length === 0) return { straightBadge: '', legBadges: {} };
+
+                    let hasNonPreEntry = matchedEntries.some(e => e.event?.status?.type?.state !== 'pre');
+                    let out = { straightBadge: '', legBadges: {} };
+
+                    targets.forEach(t => {
+                        let matched = allAthletes.find(ath => isAthleteMatch(ath, t.entity));
+                        let resObj = null;
+                        if (matched) {
+                            let okStat = isPropPlaySupported(t.play, matched.sport || bet.sport);
+                            resObj = {
+                                status: okStat ? 'ok' : 'bad_stat',
+                                teamAbbr: matched.teamAbbr,
+                                matchedName: matched.athlete.displayName,
+                                lIdx: t.lIdx
+                            };
+                        } else if (!hasNonPreEntry) {
+                            // Only warn missing when all linked games are pre-game (so live legs on another game aren't falsely flagged)
+                            resObj = { status: 'missing', teamAbbr: '', matchedName: '', lIdx: t.lIdx };
+                        }
+
+                        if (resObj) {
+                            let html = buildVerifyBadgeHtml(resObj);
+                            if (t.lIdx === -1) out.straightBadge = html;
+                            else out.legBadges[t.lIdx] = html;
+                        }
+                    });
+                    return out;
+                });
+        }
+
+        function refreshLinkedGameRosters(eIdStr, dateVal, fallbackSport) {
+            let seq = ++linkedRosterFetchSeq;
+            let links = parseEspnLinks(eIdStr || '', fallbackSport || '').filter(l => espnSportMap[l.sport]);
+            if (links.length === 0) {
+                linkedGameRosterEntries = [];
+                return;
+            }
+
+            let dStr = (dateVal || document.getElementById('date')?.value || '').replace(/-/g, '');
+            let missingBySport = {};
+            let resolvedEvents = [];
+
+            links.forEach(l => {
+                let k = `${l.sport}:${l.id}`;
+                if (linkerEventCache[k]) {
+                    resolvedEvents.push({ sport: l.sport, event: linkerEventCache[k] });
+                } else if (dStr) {
+                    if (!missingBySport[l.sport]) missingBySport[l.sport] = [];
+                    missingBySport[l.sport].push(l.id);
+                }
+            });
+
+            let fetchMissing = Object.entries(missingBySport).map(([sp, ids]) => {
+                let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sp].api}/scoreboard?dates=${dStr}&limit=500`;
+                if (sp === 'NCAAB') url += '&groups=50';
+                if (sp === 'NCAAF') url += '&groups=80';
+                return fetch(url)
+                    .then(r => r.json())
+                    .then(data => {
+                        (data.events || []).forEach(ev => {
+                            let k = `${sp}:${ev.id}`;
+                            linkerEventCache[k] = ev;
+                            if (ids.includes(String(ev.id))) resolvedEvents.push({ sport: sp, event: ev });
+                        });
+                    })
+                    .catch(() => {});
+            });
+
+            Promise.all(fetchMissing)
+                .then(() => Promise.all(resolvedEvents.map(re => fetchEventRosters(re.event, re.sport))))
+                .then(lists => {
+                    if (seq !== linkedRosterFetchSeq) return;
+                    let seen = new Set();
+                    let entries = [];
+                    lists.flat().forEach(ath => {
+                        let name = ath?.athlete?.displayName || '';
+                        let key = name.toLowerCase();
+                        if (!name || seen.has(key)) return;
+                        seen.add(key);
+                        entries.push({ name, teamAbbr: ath.teamAbbr || '', sport: ath.sport || '' });
+                    });
+                    entries.sort((a, b) => a.name.localeCompare(b.name));
+                    linkedGameRosterEntries = entries;
+                })
+                .catch(() => {});
+        }
 
         function parseEspnLinks(eIdStr, fallbackSport) {
             if (!eIdStr) return [];
@@ -862,7 +1039,10 @@
             if (sport === 'NCAAF') url += '&groups=80';
 
             fetch(url).then(res => res.json()).then(data => {
-                currentLinkerEvents = (data.events || []).map(ev => ({ ...ev, _sport: sport }));
+                currentLinkerEvents = (data.events || []).map(ev => {
+                    linkerEventCache[`${sport}:${ev.id}`] = ev;
+                    return { ...ev, _sport: sport };
+                });
                 filterLinkerGames();
             }).catch(e => {
                 document.getElementById('gameLinkList').innerHTML = '<div style="text-align:center; padding:20px; color:var(--loss-text);">Failed to load ESPN data.</div>';
@@ -935,6 +1115,7 @@
                 }
             }
             document.getElementById('gameLinkModal').style.display = 'none';
+            refreshLinkedGameRosters(ids.join(','), document.getElementById('date').value, document.getElementById('sport').value);
         }
 
         function selectSingleEspnGame(key) {
@@ -945,6 +1126,7 @@
                 btn.style.backgroundColor = "#32CD32";
             }
             document.getElementById('gameLinkModal').style.display = 'none';
+            refreshLinkedGameRosters(key, document.getElementById('date').value, document.getElementById('sport').value);
         }
 
 	function isTeamMatch(teamObj, inputStr) {
@@ -1157,8 +1339,8 @@ let autoSettlingKeys = new Set();
             if (!playerName || !playStr || !summaryData?.boxscore?.players) return null;
             let cleanPlay = playStr.toLowerCase().trim();
 
-            // Guardrail: Explicitly skip 1st Touchdown
-            if (/\b(1td|1st td|first td|first touchdown)\b/i.test(cleanPlay)) return null;
+            // Guardrail: Explicitly skip 1st Touchdown / 1st Goal / 1st Basket props
+            if (/\b(1td|1st td|first td|first touchdown|1st goal|first goal|1st basket|first basket)\b/i.test(cleanPlay)) return null;
 
             let targetLower = playerName.toLowerCase().trim();
             let statsObj = null;
@@ -1420,8 +1602,8 @@ let autoSettlingKeys = new Set();
             let cleanPlay = (playStr || '').toLowerCase().trim();
             if (!cleanPlay) return null;
 
-            // Guardrail: Explicitly skip 1st Touchdown props
-            if (/\b(1td|1st td|first td|first touchdown)\b/i.test(cleanPlay)) return null;
+            // Guardrail: Explicitly skip 1st Touchdown / 1st Goal / 1st Basket props
+            if (/\b(1td|1st td|first td|first touchdown|1st goal|first goal|1st basket|first basket)\b/i.test(cleanPlay)) return null;
 
             // 1. Over / Under (e.g., "o 24.5 pts", "under 6.5 reb")
             let ouMatch = cleanPlay.match(/\b(o|u|over|under)\s*(\d+(?:\.\d+)?)\b/i);
@@ -1455,8 +1637,8 @@ let autoSettlingKeys = new Set();
             let cat = (catName || '').toLowerCase();
             if (!play || !lbl) return false;
 
-            // Guardrail: Explicitly skip 1st Touchdown props
-            if (/\b(1td|1st td|first td|first touchdown)\b/i.test(play)) return false;
+            // Guardrail: Explicitly skip 1st Touchdown / 1st Goal / 1st Basket props
+            if (/\b(1td|1st td|first td|first touchdown|1st goal|first goal|1st basket|first basket)\b/i.test(play)) return false;
 
             let isPra = /\b(pra)\b|pts\s*\+\s*reb\s*\+\s*ast/i.test(play);
             let isPr = !isPra && (/\b(pr)\b|pts\s*\+\s*reb\b/i.test(play));
@@ -2155,6 +2337,32 @@ let autoSettlingKeys = new Set();
                             if (earliestTime) {
                                 card.dataset.startTime = String(earliestTime);
                             }
+
+                            // Pre-game player prop verification badges in Standard Mode
+                            let betObjForVerify = resolveLiveBetByIdx(idx, cardKey) || rawBetsData[idx];
+                            if (betObjForVerify && matchedEntries.some(e => e.event?.status?.type?.state === 'pre')) {
+                                verifyBetPreGameProps(betObjForVerify, matchedEntries).then(vRes => {
+                                    if (gen !== betsDataGeneration) return;
+                                    let badges = [];
+                                    if (vRes.straightBadge) {
+                                        badges.push(`<span>${betObjForVerify.team1}: ${vRes.straightBadge}</span>`);
+                                    } else {
+                                        let isSp = (betObjForVerify.team1 || '').trim().toUpperCase() === 'SPAWNS';
+                                        let pLegs = parseParlayLegs(parseBetMeta(betObjForVerify.details).cleanDetails, isSp);
+                                        Object.entries(vRes.legBadges).forEach(([lIdx, badgeHtml]) => {
+                                            let legObj = pLegs[Number(lIdx)];
+                                            let lbl = legObj ? (legObj.hasSplit ? legObj.entity : legObj.text) : `Leg ${Number(lIdx) + 1}`;
+                                            badges.push(`<span>${lbl} ${badgeHtml}</span>`);
+                                        });
+                                    }
+                                    if (badges.length > 0) {
+                                        let vDiv = document.createElement('div');
+                                        vDiv.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; font-size:10px; font-weight:normal; color:var(--text-main);';
+                                        vDiv.innerHTML = badges.join('');
+                                        div.appendChild(vDiv);
+                                    }
+                                });
+                            }
                         }
                     });
                 });
@@ -2503,33 +2711,65 @@ function renderTrueStraights() {
                 let a, b, i, val = this.value;
                 activeAutocompleteInput = this;
                 closeAllAutocompleteLists();
-                if (!val || val.length < 3) return false;
+                let minLen = linkedGameRosterEntries.length > 0 ? 2 : 3;
+                if (!val || val.length < minLen) return false;
                 
                 a = document.createElement("DIV"); 
                 a.setAttribute("id", this.id + "autocomplete-list"); 
                 a.setAttribute("class", "autocomplete-items"); 
                 this.parentNode.appendChild(a);
                 
-                let uniqueTeams = getUniqueEntities(); 
-                let count = 0;
-                
-                for (i = 0; i < uniqueTeams.length; i++) {
-                    if (uniqueTeams[i].toUpperCase().includes(val.toUpperCase())) {
-                        if (count >= 6) break; 
-                        b = document.createElement("DIV"); 
-                        let matchIdx = uniqueTeams[i].toUpperCase().indexOf(val.toUpperCase());
-                        
-                        b.innerHTML = uniqueTeams[i].substring(0, matchIdx) + 
-                                      "<span style='color:var(--text-label);'>" + 
-                                      uniqueTeams[i].substring(matchIdx, matchIdx + val.length) + 
-                                      "</span>" + 
-                                      uniqueTeams[i].substring(matchIdx + val.length) + 
-                                      "<input type='hidden' value='" + uniqueTeams[i].replace(/'/g, "&apos;") + "'>";
-                        
-                        b.addEventListener("click", function(e) { inp.value = this.getElementsByTagName("input")[0].value; closeAllAutocompleteLists(); });
-                        a.appendChild(b); count++;
+                let valUpper = val.toUpperCase();
+                let suggestions = [];
+                let seen = new Set();
+
+                // 1. Prioritize active ESPN roster players from linked game(s)
+                linkedGameRosterEntries.forEach(entry => {
+                    if (suggestions.length >= 8) return;
+                    if (entry.name.toUpperCase().includes(valUpper)) {
+                        let k = entry.name.toLowerCase();
+                        if (!seen.has(k)) {
+                            seen.add(k);
+                            suggestions.push({ name: entry.name, badge: entry.teamAbbr || entry.sport || 'ESPN' });
+                        }
+                    }
+                });
+
+                // 2. Fill remaining slots from historical bet entities (at 3+ chars)
+                if (val.length >= 3 && suggestions.length < 8) {
+                    let uniqueTeams = getUniqueEntities();
+                    for (i = 0; i < uniqueTeams.length && suggestions.length < 8; i++) {
+                        if (uniqueTeams[i].toUpperCase().includes(valUpper)) {
+                            let k = uniqueTeams[i].toLowerCase();
+                            if (!seen.has(k)) {
+                                seen.add(k);
+                                suggestions.push({ name: uniqueTeams[i], badge: '' });
+                            }
+                        }
                     }
                 }
+
+                if (suggestions.length === 0) {
+                    a.remove();
+                    return false;
+                }
+
+                suggestions.forEach(item => {
+                    b = document.createElement("DIV");
+                    b.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:6px;';
+                    let matchIdx = item.name.toUpperCase().indexOf(valUpper);
+                    let labelHtml = item.name.substring(0, matchIdx) +
+                                    "<span style='color:var(--text-label);'>" +
+                                    item.name.substring(matchIdx, matchIdx + val.length) +
+                                    "</span>" +
+                                    item.name.substring(matchIdx + val.length);
+                    let badgeHtml = item.badge
+                        ? `<span style="font-size:10px; font-weight:800; color:var(--text-label); background:var(--bg-base); border:1px solid var(--input-border); border-radius:4px; padding:1px 5px; flex-shrink:0;">${item.badge}</span>`
+                        : '';
+                    b.innerHTML = `<span>${labelHtml}</span>${badgeHtml}<input type='hidden' value='${item.name.replace(/'/g, "&apos;")}'>`;
+                    b.addEventListener("click", function() { inp.value = this.getElementsByTagName("input")[0].value; closeAllAutocompleteLists(); });
+                    a.appendChild(b);
+                });
             });
         }
         
@@ -2952,34 +3192,26 @@ function renderTrueStraights() {
         }
 
         function syncPendingModeUI() {
-            let isSb = pendingViewMode === 'scoreboard';
-            let btnStd = document.getElementById('btnPendingStd');
-            let btnSb = document.getElementById('btnPendingSb');
-            let minBtn = document.getElementById('pendingToggleAllBtn');
-            let sbBar = document.getElementById('scoreboardToolbar');
             let btnTime = document.getElementById('btnSbSortTime');
             let btnSport = document.getElementById('btnSbSortSport');
-
-            if (btnStd) btnStd.classList.toggle('active', !isSb);
-            if (btnSb) btnSb.classList.toggle('active', isSb);
-            if (minBtn) minBtn.style.display = isSb ? 'none' : 'inline-block';
-            if (sbBar) sbBar.style.display = isSb ? 'flex' : 'none';
             if (btnTime) btnTime.classList.toggle('active', scoreboardSortMode === 'time');
             if (btnSport) btnSport.classList.toggle('active', scoreboardSortMode === 'sport');
-        }
-
-        function setPendingViewMode(mode) {
-            pendingViewMode = mode === 'scoreboard' ? 'scoreboard' : 'standard';
-            localStorage.setItem('pendingViewMode', pendingViewMode);
-            syncPendingModeUI();
-            if (dataFetched) renderPendingBets();
         }
 
         function setScoreboardSortMode(mode) {
             scoreboardSortMode = mode === 'sport' ? 'sport' : 'time';
             localStorage.setItem('scoreboardSortMode', scoreboardSortMode);
             syncPendingModeUI();
-            if (dataFetched && pendingViewMode === 'scoreboard') renderPendingBets();
+            if (dataFetched) renderPendingBets();
+        }
+
+        function openPendingShareCard() {
+            let pending = rawBetsData.filter(b => !b.result || b.result === 'Pending' || b.result === '');
+            if (pending.length === 0) return;
+            let todayStr = formatDateObj(new Date());
+            let hasToday = pending.some(b => b.date === todayStr);
+            let targetDate = hasToday ? todayStr : pending.map(b => b.date).filter(Boolean).sort()[0];
+            if (targetDate) openShareCard(targetDate, true);
         }
 
         function buildInlineWheelHtml(pct, ringColor, label) {
@@ -3058,7 +3290,7 @@ function renderTrueStraights() {
             let webSlug = espnSportMap[evSport] ? espnSportMap[evSport].web : evSport.toLowerCase();
             let gcLink = `<a href="https://www.espn.com/${webSlug}/game/_/gameId/${ev.id}" target="_blank" onclick="event.stopPropagation()" style="color:#007bff; text-decoration:none; font-weight:bold;">📈</a>`;
             let countPill = betCount > 1 ? `<span style="background:var(--bg-base); border:1px solid var(--input-border); border-radius:4px; padding:1px 5px; font-size:9px; font-weight:800; color:var(--text-main); opacity:0.85;">${betCount} bets</span>` : '';
-            let sportPill = `<span style="background:var(--bg-base); border:1px solid var(--input-border); border-radius:4px; padding:1px 4px; font-size:8.5px; font-weight:800; color:var(--text-label);">${evSport}</span>`;
+            let sportPill = `<span class="sb-sport-pill">${evSport}</span>`;
 
             if (isLive || isPost) {
                 let clockHtml = isLive
@@ -3116,7 +3348,7 @@ function renderTrueStraights() {
             </div>`;
         }
 
-        function buildMiniScoreboardRowHtml(ev, evSport) {
+        function buildMiniScoreboardRowHtml(ev, evSport, opts = {}) {
             let state = ev?.status?.type?.state || 'pre';
             let status = ev?.status?.type?.shortDetail || '';
             let isLive = state === 'in';
@@ -3131,6 +3363,14 @@ function renderTrueStraights() {
             let webSlug = espnSportMap[evSport] ? espnSportMap[evSport].web : evSport.toLowerCase();
             let gcLink = `<a href="https://www.espn.com/${webSlug}/game/_/gameId/${ev.id}" target="_blank" onclick="event.stopPropagation()" style="color:#007bff; text-decoration:none; font-weight:bold;">📈</a>`;
 
+            let showLeftSport = opts.showLeftSport !== undefined ? opts.showLeftSport : false;
+            let leftSportHtml = showLeftSport
+                ? `<span style="font-size:8.5px; font-weight:800; color:var(--text-label); opacity:0.9;">${evSport}</span>`
+                : '';
+            let rightSportHtml = opts.rightSportPill
+                ? `<span class="sb-sport-pill">${opts.rightSportPill}</span>`
+                : '';
+
             let scorePart = (isLive || isPost)
                 ? `<span style="font-weight:900; font-variant-numeric:tabular-nums;">${awayAbbr} ${awayScore} - ${homeScore} ${homeAbbr}</span>`
                 : `<span style="font-weight:800;">${awayAbbr} @ ${homeAbbr}</span>`;
@@ -3143,13 +3383,13 @@ function renderTrueStraights() {
             return `
             <div class="sb-mini-game">
                 <div style="display:flex; align-items:center; gap:5px; min-width:0;">
-                    <span style="font-size:8.5px; font-weight:800; color:var(--text-label); opacity:0.9;">${evSport}</span>
+                    ${leftSportHtml}
                     ${buildTeamLogoHtml(away?.team, true)}
                     ${scorePart}
                     ${buildTeamLogoHtml(home?.team, true)}
                 </div>
                 <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
-                    ${clockPart}${gcLink}
+                    ${rightSportHtml}${clockPart}${gcLink}
                 </div>
             </div>`;
         }
@@ -3542,7 +3782,7 @@ function renderTrueStraights() {
             });
 
             Promise.all(fetchPromises).then(() => {
-                if (gen !== betsDataGeneration || pendingViewMode !== 'scoreboard') return;
+                if (gen !== betsDataGeneration) return;
 
                 let gameGroups = {};
                 let cards = [];
@@ -3671,7 +3911,15 @@ function renderTrueStraights() {
                         return `<div class="sb-card${cls}">${buildScoreboardHeaderHtml(card.event, card.sport, card.items.length)}${betsHtml}</div>`;
                     }
                     if (card.kind === 'multi') {
-                        let gamesHtml = card.entries.map(e => buildMiniScoreboardRowHtml(e.event, e.sport)).join('');
+                        let uniqueSports = [...new Set(card.entries.map(e => e.sport))];
+                        let isMultiSport = uniqueSports.length > 1 || (card.sport || '').toUpperCase() === 'MULTI';
+                        let topSportPill = isMultiSport ? 'MULTI' : (uniqueSports[0] || card.sport || 'MULTI');
+                        let gamesHtml = card.entries.map((e, eIdx) =>
+                            buildMiniScoreboardRowHtml(e.event, e.sport, {
+                                showLeftSport: isMultiSport,
+                                rightSportPill: eIdx === 0 ? topSportPill : ''
+                            })
+                        ).join('');
                         return `<div class="sb-card${cls}">${gamesHtml}${betsHtml}</div>`;
                     }
                     return `<div class="sb-card" style="padding:8px;"><div class="sb-bets-wrap" style="margin-top:0; padding-top:0; border-top:none;">${card.items.map(it => buildScoreboardBetRowHtml(it.bet, it.idx)).join('')}</div></div>`;
@@ -3723,11 +3971,31 @@ function renderTrueStraights() {
 
                 container.innerHTML = html || '<p style="font-size:13px; opacity:0.7; text-align:center; margin-top:20px;">No pending bets.</p>';
 
+                // Pre-game player prop verification badges in Scoreboard Mode
+                cards.forEach(card => {
+                    card.items.forEach(it => {
+                        if (!it.matchedEntries || !it.matchedEntries.some(e => e.event?.status?.type?.state === 'pre')) return;
+                        verifyBetPreGameProps(it.bet, it.matchedEntries).then(vRes => {
+                            if (gen !== betsDataGeneration) return;
+                            let rowEl = container.querySelector(`.sb-bet-row[data-bet-idx="${it.idx}"]`);
+                            if (!rowEl) return;
+                            if (vRes.straightBadge) {
+                                let wSlot = rowEl.querySelector('.sb-bet-wheels');
+                                if (wSlot && !wSlot.innerHTML.trim()) wSlot.innerHTML = vRes.straightBadge;
+                            }
+                            Object.entries(vRes.legBadges).forEach(([lIdx, badgeHtml]) => {
+                                let legSlot = rowEl.querySelector(`.sb-leg-wheel[data-leg-idx="${lIdx}"]`);
+                                if (legSlot && !legSlot.innerHTML.trim()) legSlot.innerHTML = badgeHtml;
+                            });
+                        });
+                    });
+                });
+
                 // Fetch ESPN summary ONCE per unique live/post game and inject compact wheels/stats
                 Object.entries(summaryTargets).forEach(([gKey, target]) => {
                     let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[target.sport].api}/summary?event=${target.event.id}`;
                     fetch(url).then(r => r.json()).then(summaryData => {
-                        if (gen !== betsDataGeneration || pendingViewMode !== 'scoreboard') return;
+                        if (gen !== betsDataGeneration) return;
                         if (!window._liveSummaries) window._liveSummaries = {};
                         window._liveSummaries[gKey] = summaryData;
 
@@ -3781,81 +4049,7 @@ function renderTrueStraights() {
                 return; 
             }
 
-            if (pendingViewMode === 'scoreboard') {
-                renderScoreboardPending(pendingItems);
-                return;
-            }
-            
-            pendingItems.sort((a, b) => {
-                if (a.bet.date < b.bet.date) return -1;
-                if (a.bet.date > b.bet.date) return 1;
-                if (a.bet.sport < b.bet.sport) return -1;
-                if (a.bet.sport > b.bet.sport) return 1;
-                return 0;
-            });
-            
-            let html = '';
-            let currentDate = '';
-            let currentSport = '';
-
-            let dateStats = {};
-            pendingItems.forEach(item => {
-                let d = item.bet.date;
-                if(!dateStats[d]) dateStats[d] = { count: 0, wager: 0 };
-                dateStats[d].count++;
-                
-                let isFreeBet = (item.bet.details || '').includes('🎁');
-                if (!isFreeBet) {
-                    dateStats[d].wager += (item.bet.wager || 0);
-                }
-            });
-
-            pendingItems.forEach(item => {
-                let d = item.bet.date;
-                let s = item.bet.sport;
-
-                if (d !== currentDate) {
-                    if (currentDate !== '') {
-                        html += `</div></div></div>`; 
-                    }
-                    currentDate = d;
-                    currentSport = ''; 
-                    
-                    let stats = dateStats[currentDate];
-                    let displayDate = currentDate;
-                    if(displayDate) {
-                        let parts = displayDate.split('-');
-                        displayDate = parts.length === 3 ? `${parts[1]}/${parts[2]}/${parts[0]}` : displayDate;
-                    } else {
-                        displayDate = "Unknown Date";
-                    }
-
-                    html += `<div class="pending-sport-group">`;
-                    html += `<h4 onclick="togglePendingGroup(this)" style="cursor:pointer; color: var(--text-label); font-size: 14px; border-bottom: 1px solid var(--input-border); padding-bottom: 4px; margin-top: 15px; margin-bottom: 8px; text-transform: uppercase; display:flex; justify-content:space-between; align-items:center;">`;
-                    html += `<div style="display:flex; align-items:center;"><span>📅 ${displayDate}</span><span class="group-stats" style="display:none; font-size:11px; font-weight:bold; margin-left:8px; opacity:0.8; text-transform:none; color:var(--text-main);">(${stats.count} Bets | $${stats.wager.toFixed(2)} Risked)</span></div>`;
-                    html += `<div style="display:flex; align-items:center; gap:8px;">
-                                <button onclick="event.stopPropagation(); openShareCard('${currentDate}', true)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:2px 6px; cursor:pointer; font-weight:bold;">📸 CARD</button>
-                                <span class="toggle-icon" style="font-size:10px;">▼</span>
-                             </div></h4>`;
-                    html += `<div class="pending-cards-container" style="display:flex; flex-direction:column;">`;
-                }
-                
-                if (s !== currentSport) {
-                    if (currentSport !== '') {
-                        html += `</div>`; 
-                    }
-                    currentSport = s;
-                    html += `<div class="pending-sub-sport-container" style="display:flex; flex-direction:column; margin-bottom: 6px;">`;
-                    html += `<h5 style="color: var(--text-main); font-size: 12px; margin-top: 4px; margin-bottom: 6px; text-transform: uppercase; opacity: 0.8; border-bottom: 1px dotted var(--input-border); padding-bottom:2px;">${currentSport}</h5>`;
-                }
-                html += generateBetCardHTML(item.bet, item.idx, false);
-            });
-            if (currentDate !== '') {
-                html += `</div></div></div>`; 
-            }
-            container.innerHTML = html;
-
-            fetchLiveScores(pendingItems);
+            renderScoreboardPending(pendingItems);
         }
 
         function renderSettledBets() {
@@ -3922,8 +4116,10 @@ function renderTrueStraights() {
                 if(btnGame) { btnGame.textContent = "✅ Linked"; btnGame.style.backgroundColor = "#32CD32"; }
                 let btnParlay = document.getElementById('btnLinkGameParlay');
                 if(btnParlay) { btnParlay.textContent = `✅ Linked (${meta.espnIds.length})`; btnParlay.style.backgroundColor = "#32CD32"; }
+                refreshLinkedGameRosters(meta.espnRaw, editingBet.date, editingBet.sport);
             } else {
                 document.getElementById('espnId').value = "";
+                linkedGameRosterEntries = [];
                 ['btnLinkGame', 'btnLinkGameParlay'].forEach(btnId => {
                     let btn = document.getElementById(btnId);
                     if(btn) { btn.textContent = "🔗 Link Game"; btn.style.backgroundColor = "#007bff"; }
@@ -3990,6 +4186,7 @@ function renderTrueStraights() {
             document.getElementById('cancelEditBtn').style.display = "none";
             document.getElementById('deleteBtn').style.display = "none";
             document.getElementById('cloneBtn').style.display = "none";
+            linkedGameRosterEntries = [];
             
             setOddsMode(document.getElementById('book').value === 'ProphetX' ? 'PCT' : 'US', false);
             toggleSpawnsMode();
