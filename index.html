@@ -118,6 +118,50 @@
         .tag-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
         .tag-card { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 6px; padding: 8px; font-size: 11px; cursor: pointer; transition: background-color 0.2s; }
         .tag-card:active { background-color: rgba(128,128,128,0.2); }
+
+        /* Scoreboard Mode Styles */
+        .pending-seg { display: inline-flex; align-items: center; gap: 2px; background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 6px; padding: 2px; }
+        .pending-seg-btn { background: transparent; border: none; color: var(--text-main); opacity: 0.75; border-radius: 4px; padding: 4px 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; cursor: pointer; transition: all 0.15s; letter-spacing: 0.3px; }
+        .pending-seg-btn.active { background: var(--text-label); color: var(--bg-base); opacity: 1; }
+        .sb-section-hdr { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-label); border-bottom: 1px solid var(--input-border); padding-bottom: 4px; margin: 12px 0 8px 0; }
+        .sb-card { background: var(--panel-bg); border: 1px solid var(--input-border); border-left: 4px solid #f39c12; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+        .sb-card.is-live { border-left-color: #dc3545; }
+        .sb-card.is-post { border-left-color: var(--text-label); }
+        .sb-matchup { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .sb-team { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 0; }
+        .sb-team.home { justify-content: flex-end; text-align: right; }
+        .sb-logo { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
+        .sb-logo-fallback { width: 26px; height: 26px; border-radius: 50%; background: var(--bg-base); border: 1px solid var(--input-border); color: var(--text-label); font-size: 9px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .sb-abbr { font-size: 13px; font-weight: 800; color: var(--text-main); line-height: 1.1; }
+        .sb-tname { font-size: 10px; color: var(--text-main); opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 95px; }
+        .sb-team.dimmed .sb-abbr { opacity: 0.65; }
+        .sb-center { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; padding: 0 4px; }
+        .sb-score-row { display: flex; align-items: baseline; gap: 7px; font-variant-numeric: tabular-nums; line-height: 1; }
+        .sb-score { font-size: 22px; font-weight: 900; color: var(--text-main); }
+        .sb-score.dimmed { opacity: 0.55; }
+        .sb-dash { font-size: 12px; font-weight: 700; opacity: 0.5; }
+        .sb-clock { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 800; margin-top: 3px; }
+        .sb-clock.live { color: #dc3545; }
+        .sb-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #dc3545; display: inline-block; animation: sbPulse 1.5s ease-in-out infinite; }
+        @keyframes sbPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .sb-meta-sub { font-size: 9.5px; color: var(--text-main); opacity: 0.78; margin-top: 2px; text-align: center; }
+        .sb-mini-game { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; border-bottom: 1px dotted var(--input-border); font-size: 11px; }
+        .sb-mini-game:last-child { border-bottom: none; }
+        .sb-mini-logo { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
+        .sb-bets-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--input-border); }
+        .sb-bet-row { border-radius: 6px; padding: 6px 8px; border-left: 3px solid var(--text-label); cursor: pointer; transition: opacity 0.15s; }
+        .sb-bet-row:active { opacity: 0.8; }
+        .sb-bet-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; }
+        .sb-bet-sub { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 10.5px; margin-top: 3px; }
+        .sb-leg-list { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; padding-top: 4px; border-top: 1px dotted var(--input-border); }
+        .sb-leg-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; line-height: 1.25; }
+        .sb-leg-left { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+        .sb-leg-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sb-leg-wheel { flex-shrink: 0; }
+        .sb-wheel-inline { display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 700; color: var(--text-main); opacity: 0.9; white-space: nowrap; }
+        .sb-wheel-ring { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--input-border); display: inline-flex; justify-content: center; align-items: center; flex-shrink: 0; }
+        .sb-wheel-dot { width: 8px; height: 8px; background: var(--panel-bg); border-radius: 50%; }
+        .sb-bet-stats { font-size: 9.5px; opacity: 0.8; margin-top: 3px; line-height: 1.3; }
     </style>
 </head>
 <body class="dark-mode">
@@ -205,9 +249,22 @@
 
         <!-- PENDING BETS VIEW -->
         <div id="viewPending" class="view-section">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 12px; border-bottom: 1px solid var(--input-border); padding-bottom: 5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom: 8px; border-bottom: 1px solid var(--input-border); padding-bottom: 6px; flex-wrap:wrap;">
                 <h3 style="margin: 0; color: var(--text-label); font-size: 15px; text-transform: uppercase; font-weight: 800;">Pending Bets</h3>
-                <button id="pendingToggleAllBtn" onclick="toggleAllPendingGroups()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:4px 8px; cursor:pointer; font-weight:bold;">MINIMIZE ALL</button>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <div class="pending-seg" role="group" aria-label="Pending view mode">
+                        <button type="button" id="btnPendingStd" class="pending-seg-btn active" onclick="setPendingViewMode('standard')">Standard</button>
+                        <button type="button" id="btnPendingSb" class="pending-seg-btn" onclick="setPendingViewMode('scoreboard')">Scoreboard</button>
+                    </div>
+                    <button id="pendingToggleAllBtn" onclick="toggleAllPendingGroups()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:4px 7px; cursor:pointer; font-weight:bold;">MINIMIZE ALL</button>
+                </div>
+            </div>
+            <div id="scoreboardToolbar" style="display:none; justify-content:space-between; align-items:center; gap:6px; margin-bottom:10px; flex-wrap:wrap;">
+                <div class="pending-seg" role="group" aria-label="Scoreboard sort mode">
+                    <button type="button" id="btnSbSortTime" class="pending-seg-btn active" onclick="setScoreboardSortMode('time')">🔴 Live / Time</button>
+                    <button type="button" id="btnSbSortSport" class="pending-seg-btn" onclick="setScoreboardSortMode('sport')">🏆 By Sport</button>
+                </div>
+                <span id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8;"></span>
             </div>
             <div id="pendingBetsList"><div class="loading-text">Fetching data...</div></div>
         </div>
@@ -450,9 +507,11 @@
         let tempLinkedGameIds = new Set();
         let currentSportModalTarget = '';
         
-        // Tag Archive State
+        // Tag Archive & Pending Scoreboard View State
         let archivedTags = JSON.parse(localStorage.getItem('archivedTags') || '[]');
         let showingArchivedTags = false;
+        let pendingViewMode = localStorage.getItem('pendingViewMode') || 'standard';
+        let scoreboardSortMode = localStorage.getItem('scoreboardSortMode') || 'time';
 
         // ESPN API & Web Slugs Mapping
         const espnSportMap = {
@@ -679,6 +738,7 @@
                 else if (oddsInputMode === 'PCT') setOddsMode('US', true);
             });
 
+            syncPendingModeUI();
             fetchMasterData(true);
 
             document.addEventListener('visibilitychange', function() {
@@ -2752,6 +2812,21 @@ function renderTrueStraights() {
             return { day: {count: dStreak, type: dType}, week: {count: wStreak, type: wType}, month: {count: mStreak, type: mType} };
         }
 
+        function getBookAccentColor(book) {
+            switch(book) {
+                case 'DraftKings': return '#53d337';
+                case 'FanDuel': return '#0084e6';
+                case 'Caesars': return '#228b22';
+                case 'BetRivers': return '#ffc107';
+                case 'MGM': return '#d4af37';
+                case 'Bet365': return '#008080';
+                case 'PrizePicks': return '#8b1af8';
+                case 'Fanatics': return '#ff3333';
+                case 'ProphetX': return '#00ced1';
+                default: return 'var(--text-label)';
+            }
+        }
+
         function getBookBgColor(book) {
             const isDk = document.body.classList.contains('dark-mode');
             const a = isDk ? '0.2' : '0.1';
@@ -2876,15 +2951,839 @@ function renderTrueStraights() {
             </div>`;
         }
 
+        function syncPendingModeUI() {
+            let isSb = pendingViewMode === 'scoreboard';
+            let btnStd = document.getElementById('btnPendingStd');
+            let btnSb = document.getElementById('btnPendingSb');
+            let minBtn = document.getElementById('pendingToggleAllBtn');
+            let sbBar = document.getElementById('scoreboardToolbar');
+            let btnTime = document.getElementById('btnSbSortTime');
+            let btnSport = document.getElementById('btnSbSortSport');
+
+            if (btnStd) btnStd.classList.toggle('active', !isSb);
+            if (btnSb) btnSb.classList.toggle('active', isSb);
+            if (minBtn) minBtn.style.display = isSb ? 'none' : 'inline-block';
+            if (sbBar) sbBar.style.display = isSb ? 'flex' : 'none';
+            if (btnTime) btnTime.classList.toggle('active', scoreboardSortMode === 'time');
+            if (btnSport) btnSport.classList.toggle('active', scoreboardSortMode === 'sport');
+        }
+
+        function setPendingViewMode(mode) {
+            pendingViewMode = mode === 'scoreboard' ? 'scoreboard' : 'standard';
+            localStorage.setItem('pendingViewMode', pendingViewMode);
+            syncPendingModeUI();
+            if (dataFetched) renderPendingBets();
+        }
+
+        function setScoreboardSortMode(mode) {
+            scoreboardSortMode = mode === 'sport' ? 'sport' : 'time';
+            localStorage.setItem('scoreboardSortMode', scoreboardSortMode);
+            syncPendingModeUI();
+            if (dataFetched && pendingViewMode === 'scoreboard') renderPendingBets();
+        }
+
+        function buildInlineWheelHtml(pct, ringColor, label) {
+            return `<span class="sb-wheel-inline"><span class="sb-wheel-ring" style="background:conic-gradient(${ringColor} ${pct}%, var(--input-bg) 0);"><span class="sb-wheel-dot"></span></span><span>${label}</span></span>`;
+        }
+
+        function buildTeamLogoHtml(teamObj, isMini) {
+            let abbr = (teamObj && teamObj.abbreviation) ? teamObj.abbreviation : '??';
+            let logo = teamObj && teamObj.logo ? teamObj.logo : '';
+            let miniStyle = isMini ? 'width:18px; height:18px; font-size:7.5px;' : '';
+            if (logo) {
+                let cls = isMini ? 'sb-mini-logo' : 'sb-logo';
+                return `<img class="${cls}" src="${logo}" alt="${abbr}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';"><span class="sb-logo-fallback" style="display:none;${miniStyle}">${abbr}</span>`;
+            }
+            return `<span class="sb-logo-fallback" style="${miniStyle}">${abbr}</span>`;
+        }
+
+        function extractBroadcastText(matchedEvent) {
+            let tvNames = [];
+            let comp = matchedEvent?.competitions?.[0];
+            if (!comp) return '';
+            if (comp.broadcasts && comp.broadcasts.length > 0) {
+                comp.broadcasts.forEach(b => { if (b.names) tvNames.push(...b.names); });
+            } else if (comp.geoBroadcasts && comp.geoBroadcasts.length > 0) {
+                comp.geoBroadcasts.forEach(gb => { if (gb.media && gb.media.shortName) tvNames.push(gb.media.shortName); });
+            } else if (comp.broadcast) {
+                tvNames.push(comp.broadcast);
+            }
+            return tvNames.length > 0 ? [...new Set(tvNames)].slice(0, 2).join('/') : '';
+        }
+
+        function extractSituationText(matchedEvent) {
+            let comp = matchedEvent?.competitions?.[0];
+            let sit = comp?.situation;
+            if (!sit || matchedEvent?.status?.type?.state !== 'in') return '';
+            let parts = [];
+            let posAbbr = '';
+            if (sit.possession) {
+                let posTeam = (comp.competitors || []).find(c => String(c.id) === String(sit.possession) || String(c.team?.id) === String(sit.possession));
+                if (posTeam) posAbbr = posTeam.team.abbreviation;
+            }
+            if (sit.downDistanceText) {
+                parts.push(sit.downDistanceText);
+                if (posAbbr) parts.push(`🏈 ${posAbbr}`);
+            } else if (sit.outs !== undefined) {
+                let bases = [];
+                if (sit.onFirst) bases.push('1B');
+                if (sit.onSecond) bases.push('2B');
+                if (sit.onThird) bases.push('3B');
+                parts.push(`${sit.outs} Out${sit.outs === 1 ? '' : 's'}`);
+                parts.push(bases.length ? `On ${bases.join(', ')}` : 'Bases Empty');
+            } else if (posAbbr) {
+                parts.push(`Poss: ${posAbbr}`);
+            }
+            return parts.join(' • ');
+        }
+
+        function buildScoreboardHeaderHtml(ev, evSport, betCount) {
+            let state = ev?.status?.type?.state || 'pre';
+            let status = ev?.status?.type?.shortDetail || '';
+            let isLive = state === 'in';
+            let isPost = state === 'post';
+            let comps = ev?.competitions?.[0]?.competitors || [];
+            let home = comps.find(c => c.homeAway === 'home');
+            let away = comps.find(c => c.homeAway === 'away');
+            let awayAbbr = away?.team?.abbreviation || 'AWAY';
+            let homeAbbr = home?.team?.abbreviation || 'HOME';
+            let awayName = away?.team?.shortDisplayName || '';
+            let homeName = home?.team?.shortDisplayName || '';
+            let awayScore = parseInt(away?.score, 10) || 0;
+            let homeScore = parseInt(home?.score, 10) || 0;
+            let awayDim = (isLive || isPost) && awayScore < homeScore ? ' dimmed' : '';
+            let homeDim = (isLive || isPost) && homeScore < awayScore ? ' dimmed' : '';
+            let tv = extractBroadcastText(ev);
+            let sit = extractSituationText(ev);
+            let webSlug = espnSportMap[evSport] ? espnSportMap[evSport].web : evSport.toLowerCase();
+            let gcLink = `<a href="https://www.espn.com/${webSlug}/game/_/gameId/${ev.id}" target="_blank" onclick="event.stopPropagation()" style="color:#007bff; text-decoration:none; font-weight:bold;">📈</a>`;
+            let countPill = betCount > 1 ? `<span style="background:var(--bg-base); border:1px solid var(--input-border); border-radius:4px; padding:1px 5px; font-size:9px; font-weight:800; color:var(--text-main); opacity:0.85;">${betCount} bets</span>` : '';
+            let sportPill = `<span style="background:var(--bg-base); border:1px solid var(--input-border); border-radius:4px; padding:1px 4px; font-size:8.5px; font-weight:800; color:var(--text-label);">${evSport}</span>`;
+
+            if (isLive || isPost) {
+                let clockHtml = isLive
+                    ? `<span class="sb-clock live"><span class="sb-live-dot"></span>${status}</span>`
+                    : `<span class="sb-clock" style="opacity:0.8;">🏁 ${status || 'FINAL'}</span>`;
+                return `
+                <div class="sb-matchup">
+                    <div class="sb-team${awayDim}">
+                        ${buildTeamLogoHtml(away?.team, false)}
+                        <div style="min-width:0;">
+                            <div class="sb-abbr">${awayAbbr}</div>
+                            <div class="sb-tname">${awayName}</div>
+                        </div>
+                    </div>
+                    <div class="sb-center">
+                        <div class="sb-score-row">
+                            <span class="sb-score${awayDim}">${awayScore}</span>
+                            <span class="sb-dash">-</span>
+                            <span class="sb-score${homeDim}">${homeScore}</span>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:center; margin-top:2px;">
+                            ${sportPill}${clockHtml}${countPill}${gcLink}
+                        </div>
+                        ${tv ? `<div class="sb-meta-sub">📺 ${tv}</div>` : ''}
+                        ${sit ? `<div class="sb-meta-sub">${sit}</div>` : ''}
+                    </div>
+                    <div class="sb-team home${homeDim}">
+                        <div style="min-width:0;">
+                            <div class="sb-abbr">${homeAbbr}</div>
+                            <div class="sb-tname">${homeName}</div>
+                        </div>
+                        ${buildTeamLogoHtml(home?.team, false)}
+                    </div>
+                </div>`;
+            }
+
+            let startTimeStr = ev.date ? new Date(ev.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : status;
+            return `
+            <div class="sb-matchup">
+                <div style="display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap;">
+                    ${buildTeamLogoHtml(away?.team, false)}
+                    <span class="sb-abbr">${awayAbbr}</span>
+                    <span style="font-size:10px; opacity:0.6; font-weight:bold;">@</span>
+                    <span class="sb-abbr">${homeAbbr}</span>
+                    ${buildTeamLogoHtml(home?.team, false)}
+                </div>
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex-shrink:0;">
+                    <div style="display:flex; align-items:center; gap:5px;">
+                        ${sportPill}
+                        <span style="font-size:10.5px; font-weight:800; color:var(--text-main);">📅 ${startTimeStr}</span>
+                        ${countPill}${gcLink}
+                    </div>
+                    ${tv ? `<div class="sb-meta-sub" style="margin-top:0;">📺 ${tv}</div>` : ''}
+                </div>
+            </div>`;
+        }
+
+        function buildMiniScoreboardRowHtml(ev, evSport) {
+            let state = ev?.status?.type?.state || 'pre';
+            let status = ev?.status?.type?.shortDetail || '';
+            let isLive = state === 'in';
+            let isPost = state === 'post';
+            let comps = ev?.competitions?.[0]?.competitors || [];
+            let home = comps.find(c => c.homeAway === 'home');
+            let away = comps.find(c => c.homeAway === 'away');
+            let awayAbbr = away?.team?.abbreviation || 'AWAY';
+            let homeAbbr = home?.team?.abbreviation || 'HOME';
+            let awayScore = parseInt(away?.score, 10) || 0;
+            let homeScore = parseInt(home?.score, 10) || 0;
+            let webSlug = espnSportMap[evSport] ? espnSportMap[evSport].web : evSport.toLowerCase();
+            let gcLink = `<a href="https://www.espn.com/${webSlug}/game/_/gameId/${ev.id}" target="_blank" onclick="event.stopPropagation()" style="color:#007bff; text-decoration:none; font-weight:bold;">📈</a>`;
+
+            let scorePart = (isLive || isPost)
+                ? `<span style="font-weight:900; font-variant-numeric:tabular-nums;">${awayAbbr} ${awayScore} - ${homeScore} ${homeAbbr}</span>`
+                : `<span style="font-weight:800;">${awayAbbr} @ ${homeAbbr}</span>`;
+            let clockPart = isLive
+                ? `<span style="color:#dc3545; font-weight:800; font-size:10px;"><span class="sb-live-dot" style="width:6px; height:6px; margin-right:3px;"></span>${status}</span>`
+                : (isPost
+                    ? `<span style="font-weight:800; font-size:10px; opacity:0.8;">🏁 ${status || 'FINAL'}</span>`
+                    : `<span style="font-size:10px; opacity:0.8;">📅 ${ev.date ? new Date(ev.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : status}</span>`);
+
+            return `
+            <div class="sb-mini-game">
+                <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+                    <span style="font-size:8.5px; font-weight:800; color:var(--text-label); opacity:0.9;">${evSport}</span>
+                    ${buildTeamLogoHtml(away?.team, true)}
+                    ${scorePart}
+                    ${buildTeamLogoHtml(home?.team, true)}
+                </div>
+                <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+                    ${clockPart}${gcLink}
+                </div>
+            </div>`;
+        }
+
+        function buildScoreboardBetRowHtml(b, idx) {
+            let oddsStr = b.odds > 0 ? `+${b.odds}` : `${b.odds}`;
+            let meta = parseBetMeta(b.details);
+            let isFB = meta.isFreeBet;
+            let wagerAmt = b.wager;
+            if (isFB && wagerAmt === 0 && meta.freeBetAmount > 0) wagerAmt = meta.freeBetAmount;
+            let potWin = calcProfit(wagerAmt, b.odds);
+            let wagerStr = isFB ? (b.wager > 0 ? `$${b.wager.toFixed(0)} 🎁` : `🎁 $${wagerAmt.toFixed(0)}`) : `$${b.wager % 1 === 0 ? b.wager : b.wager.toFixed(2)}`;
+            let toWinStr = `+$${potWin.toFixed(2)}`;
+            let cleanDetails = meta.cleanDetails || 'Moneyline';
+            let isSpawns = (b.team1 || '').trim().toUpperCase() === 'SPAWNS';
+            let manualBadge = meta.noAutoSettle ? `<span title="Auto-settle paused" style="font-size:9px; opacity:0.8; margin-left:4px;">🔒</span>` : '';
+            let wlHtml = `
+                <div style="display:flex; gap:4px; align-items:center; flex-shrink:0;">
+                    <button onclick="quickSettle(event, ${idx}, 'W')" style="background:var(--win-color); color:var(--win-text); border:1px solid var(--win-text); border-radius:4px; padding:1px 7px; font-size:10px; font-weight:bold; cursor:pointer;">W</button>
+                    <button onclick="quickSettle(event, ${idx}, 'L')" style="background:var(--loss-color); color:var(--loss-text); border:1px solid var(--loss-text); border-radius:4px; padding:1px 7px; font-size:10px; font-weight:bold; cursor:pointer;">L</button>
+                </div>`;
+
+            let tagsHtml = meta.tags.length > 0
+                ? meta.tags.map(t => `<span style="background:var(--bg-base); border:1px solid var(--input-border); border-radius:3px; padding:0 4px; font-size:8.5px; font-weight:bold; opacity:0.75; margin-left:3px;">#${t}</span>`).join('')
+                : '';
+
+            let legsHtml = '';
+            let topLabel = '';
+            if (b.parlay && cleanDetails.includes('~~')) {
+                let legs = parseParlayLegs(cleanDetails, isSpawns);
+                topLabel = `<strong style="color:var(--text-main);">${b.team1 || (b.sport + ' Parlay')}</strong>`;
+                legsHtml = `<div class="sb-leg-list">` + legs.map((leg, lIdx) => {
+                    let prefixHtml = '';
+                    if (isSpawns && leg.picker) {
+                        let oBadge = leg.odds ? `<span style="opacity:0.7; font-size:9.5px; margin-right:3px;">(${leg.odds > 0 ? '+' + leg.odds : leg.odds})</span>` : '';
+                        prefixHtml = `<span style="color:var(--text-label); font-weight:800; margin-right:3px;">${leg.picker}:</span>${oBadge}`;
+                    }
+                    let txt = leg.hasSplit
+                        ? `${prefixHtml}<strong>${leg.entity}</strong> — ${leg.play}`
+                        : `${prefixHtml}${leg.text}`;
+                    let sty = leg.isChecked ? 'text-decoration:line-through; opacity:0.6;' : '';
+                    return `
+                    <div class="sb-leg-item">
+                        <div class="sb-leg-left">
+                            <input type="checkbox" ${leg.isChecked ? 'checked' : ''} onclick="toggleLeg(event, ${idx}, ${lIdx})" style="width:13px; height:13px; accent-color:var(--text-label); margin:0; flex-shrink:0;">
+                            <span class="sb-leg-text" style="${sty}">${txt}</span>
+                        </div>
+                        <span class="sb-leg-wheel" data-leg-idx="${lIdx}"></span>
+                    </div>`;
+                }).join('') + `</div>`;
+            } else {
+                let teamTitle = b.team1 + (b.team2 ? ` vs ${b.team2}` : '');
+                topLabel = `<strong style="color:var(--text-main);">${teamTitle}:</strong> <span style="opacity:0.9;">${cleanDetails}</span>`;
+            }
+
+            return `
+            <div class="sb-bet-row" data-bet-idx="${idx}" data-bet-key="${getBetIdentityKey(b).replace(/"/g, '&quot;')}" style="background:${getBookBgColor(b.book)}; border-left-color:${getBookAccentColor(b.book)};" onclick="editBet(${idx})">
+                <div class="sb-bet-top">
+                    <div style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                        ${topLabel}${manualBadge}${tagsHtml}
+                    </div>
+                    ${wlHtml}
+                </div>
+                <div class="sb-bet-sub">
+                    <span style="opacity:0.85;">${b.book} • <strong>${oddsStr}</strong> • ${wagerStr} → <strong style="color:var(--win-text);">${toWinStr}</strong></span>
+                    <span class="sb-bet-wheels"></span>
+                </div>
+                ${legsHtml}
+                <div class="sb-bet-stats"></div>
+            </div>`;
+        }
+
+        function computeScoreboardBetInsights(bet, matchedEvent, evSport, summaryData) {
+            let result = { straightWheelHtml: '', legWheels: {}, statsLines: [] };
+            if (!bet || !matchedEvent || !summaryData) return result;
+
+            let comps = matchedEvent?.competitions?.[0]?.competitors || [];
+            let home = comps.find(c => c.homeAway === 'home');
+            let away = comps.find(c => c.homeAway === 'away');
+            let isParlay = !!bet.parlay;
+            let isStraightProp = !isParlay && bet.betType === 'Prop';
+            let isSpawns = (bet.team1 || '').trim().toUpperCase() === 'SPAWNS';
+            let t1 = (bet.team1 || '').toLowerCase().replace(/\s+(bb|fb)$/i, '').trim();
+            let t2 = (bet.team2 || '').toLowerCase().replace(/\s+(bb|fb)$/i, '').trim();
+            let meta = parseBetMeta(bet.details);
+            let cleanDetails = meta.cleanDetails.toLowerCase();
+
+            let propKeywordRegex = /\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|anytime|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hrr|hr|hrs|home runs?|rbi|rbis|hits?|strikeouts?|ks?|so|pass|passing|rush|rushing|atg|steals?|stl|blocks?|blk|turnovers?|sacks?|tackles?|tkl|carries|int|ints|interceptions?)\b/i;
+
+            let parsedLegs = (isParlay && meta.cleanDetails)
+                ? parseParlayLegs(meta.cleanDetails, isSpawns)
+                    .map((l, lIdx) => ({ ...l, lIdx, matchEntity: l.hasSplit ? l.entity : l.text }))
+                : [];
+
+            function buildTeamWheelForPlay(entityStr, playStr, compact) {
+                let wPlay = (playStr || '').toLowerCase().trim();
+                let wTeam = (entityStr || '').toLowerCase().trim();
+                if (!home || !away) return '';
+
+                let is1HBet = /\b(1h|1st half|first half)\b/i.test(wPlay);
+                let fhData = is1HBet ? get1HData(matchedEvent, evSport, home, away) : null;
+                let hScore = fhData ? fhData.hScore : (parseInt(home?.score, 10) || 0);
+                let aScore = fhData ? fhData.aScore : (parseInt(away?.score, 10) || 0);
+                let prefix = fhData ? '1H ' : '';
+
+                // Total wheel
+                let ouMatch = wPlay.match(/\b(o|u|over|under)\s*(\d+(\.\d+)?)\b/i);
+                if (ouMatch && !propKeywordRegex.test(wPlay)) {
+                    let isUnder = ouMatch[1].toLowerCase().startsWith('u');
+                    let target = parseFloat(ouMatch[2]);
+                    let cur = hScore + aScore;
+                    let pct = Math.min((cur / target) * 100, 100);
+                    let ringColor = isUnder
+                        ? (cur > target ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)'))
+                        : (cur >= target ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)'));
+                    let lbl = isUnder
+                        ? `${prefix}${cur}/u${target} (${Math.max(0, target - cur).toFixed(1).replace(/\.0$/, '')} left)`
+                        : `${prefix}${cur}/o${target} (${Math.round(pct)}%)`;
+                    return buildInlineWheelHtml(pct, ringColor, compact ? lbl : `${prefix}Total: ${lbl.replace(prefix, '')}`);
+                }
+
+                // Spread wheel
+                let spreadMatch = wPlay.match(/(?:^|\s)([+-]\d+(\.\d+)?)(?:\s|$)/);
+                let isHomeTeam = isTeamMatch(home?.team, wTeam);
+                let isAwayTeam = isTeamMatch(away?.team, wTeam);
+                if (spreadMatch && (isHomeTeam !== isAwayTeam)) {
+                    let spreadVal = parseFloat(spreadMatch[1]);
+                    let myScore = isHomeTeam ? hScore : aScore;
+                    let oppScore = isHomeTeam ? aScore : hScore;
+                    let margin = (myScore + spreadVal) - oppScore;
+                    let pct = Math.max(5, Math.min(100, 50 + (margin * 5)));
+                    let ringColor = margin > 0 ? 'var(--win-text)' : (margin === 0 ? '#ffc107' : 'var(--loss-text)');
+                    let marginDisp = (margin > 0 ? '+' : '') + Number(margin.toFixed(1));
+                    let word = compact ? (margin > 0 ? 'cov' : (margin === 0 ? 'push' : 'beh')) : (margin > 0 ? 'Covering' : (margin === 0 ? 'Push' : 'Behind'));
+                    return buildInlineWheelHtml(pct, ringColor, `${prefix}${marginDisp} ${word}`);
+                }
+
+                // Win Prob wheel (ML fallback)
+                if (summaryData.winprobability && summaryData.winprobability.length > 0 && wTeam && (isHomeTeam !== isAwayTeam)) {
+                    let latestProb = summaryData.winprobability[summaryData.winprobability.length - 1];
+                    let homeProb = latestProb.homeWinPercentage * 100;
+                    let prob = isHomeTeam ? homeProb : (100 - homeProb);
+                    let ringColor = prob >= 50 ? 'var(--win-text)' : 'var(--loss-text)';
+                    return buildInlineWheelHtml(prob, ringColor, compact ? `${prob.toFixed(0)}% WP` : `Win Prob: ${prob.toFixed(1)}%`);
+                }
+
+                return '';
+            }
+
+            // Collect boxscore player stats for props
+            let propLegs = isParlay
+                ? parsedLegs.map(l => ({ lIdx: l.lIdx, entity: l.matchEntity, play: l.play }))
+                : [
+                    ...(t1 ? [{ lIdx: 0, entity: t1, play: cleanDetails }] : []),
+                    ...(t2 && t2 !== t1 ? [{ lIdx: 0, entity: t2, play: cleanDetails }] : []),
+                    ...(!t1 && !t2 && cleanDetails ? [{ lIdx: 0, entity: cleanDetails, play: cleanDetails }] : [])
+                ];
+
+            let targetCategories = [];
+            if (evSport === 'NFL' || evSport === 'NCAAF') {
+                let playTexts = propLegs.map(l => l.play).filter(Boolean);
+                let catSource = playTexts.length > 0 ? playTexts.join(' ') : cleanDetails;
+                if (/\b(pass|passing|py|cmp|comp|completions?|att|int|ints|interceptions?)\b/i.test(catSource)) targetCategories.push('passing');
+                if (/\b(rush|rushing|ry|car|carries)\b/i.test(catSource)) targetCategories.push('rushing');
+                if (/\b(rec|receiving|receptions?|catches|tgt|tgts|targets?)\b/i.test(catSource)) targetCategories.push('receiving');
+                if (/\b(sack|sacks|tkl|tackles?|def|defensive)\b/i.test(catSource)) targetCategories.push('defensive');
+                if (/\b(kicking|fg|fgs|pat|pats)\b/i.test(catSource)) targetCategories.push('kicking');
+                let hasUnspec = playTexts.some(p => {
+                    let hasSpec = /\b(pass|passing|py|rush|rushing|ry|rec|receiving|receptions?|catches|sack|sacks|tkl|tackles?|kicking|fg|pat)\b/i.test(p);
+                    let isSkill = /\b(atd|anytime|td|tds|touchdowns?|yds|yards?|scrimmage)\b/i.test(p);
+                    return isSkill && !hasSpec;
+                });
+                if (hasUnspec) {
+                    if (!targetCategories.includes('rushing')) targetCategories.push('rushing');
+                    if (!targetCategories.includes('receiving')) targetCategories.push('receiving');
+                }
+                if (targetCategories.length === 0) targetCategories = ['passing', 'rushing', 'receiving'];
+            }
+
+            let matchTargets = isParlay ? parsedLegs.map(l => l.matchEntity) : [t1, t2, cleanDetails].filter(Boolean);
+            let foundStatsObj = {};
+            let athleteStatStore = {};
+
+            if (summaryData.boxscore && summaryData.boxscore.players) {
+                summaryData.boxscore.players.forEach(teamBox => {
+                    (teamBox.statistics || []).forEach(statCategory => {
+                        let catName = (statCategory.name || '').toLowerCase();
+                        let includeForDisplay = targetCategories.length === 0 || targetCategories.includes(catName);
+                        (statCategory.athletes || []).forEach(athleteObj => {
+                            if (!matchTargets.some(target => isAthleteMatch(athleteObj, target)) || !athleteObj.stats) return;
+                            let athId = athleteObj.athlete.id;
+                            if (!athleteStatStore[athId]) {
+                                athleteStatStore[athId] = {
+                                    athleteObj,
+                                    name: athleteObj.athlete.displayName,
+                                    shortName: athleteObj.athlete.shortName || athleteObj.athlete.displayName,
+                                    entries: [],
+                                    byKey: {}
+                                };
+                            }
+                            let labels = statCategory.labels || [];
+                            let stats = athleteObj.stats;
+                            labels.forEach((rawLabel, i) => {
+                                let labelName = (rawLabel || '').toUpperCase();
+                                let valStr = stats[i];
+                                if (valStr === undefined || valStr === null || valStr === '' || valStr === '-' || valStr === '--') return;
+                                let valNum, statDisplayLabel = labelName;
+                                if (labelName === '3PT' && String(valStr).includes('-')) {
+                                    valNum = parseFloat(String(valStr).split('-')[0]);
+                                    statDisplayLabel = '3PM';
+                                } else if (labelName === 'C/ATT' && String(valStr).includes('/')) {
+                                    valNum = parseFloat(String(valStr).split('/')[0]);
+                                    statDisplayLabel = 'CMP';
+                                } else {
+                                    valNum = parseFloat(valStr);
+                                }
+                                if (isNaN(valNum)) return;
+                                if (labelName === 'YDS') {
+                                    if (catName === 'passing') statDisplayLabel = 'Pass YDS';
+                                    else if (catName === 'rushing') statDisplayLabel = 'Rush YDS';
+                                    else if (catName === 'receiving') statDisplayLabel = 'Rec YDS';
+                                } else if (labelName === 'TD') {
+                                    if (catName === 'passing') statDisplayLabel = 'Pass TD';
+                                    else if (catName === 'rushing') statDisplayLabel = 'Rush TD';
+                                    else if (catName === 'receiving') statDisplayLabel = 'Rec TD';
+                                }
+                                let entryObj = { catName, labelName, displayLabel: statDisplayLabel, valNum };
+                                if (evSport === 'MLB' && catName === 'pitching' && (labelName === 'K' || labelName === 'SO')) {
+                                    athleteStatStore[athId].entries.unshift(entryObj);
+                                } else {
+                                    athleteStatStore[athId].entries.push(entryObj);
+                                }
+                                if (catName) athleteStatStore[athId].byKey[`${catName}:${labelName}`] = valNum;
+                                if (catName !== 'pitching' || !(labelName in athleteStatStore[athId].byKey)) {
+                                    athleteStatStore[athId].byKey[labelName] = valNum;
+                                }
+                            });
+
+                            if (!includeForDisplay) return;
+                            if (!foundStatsObj[athId]) foundStatsObj[athId] = { name: athleteObj.athlete.displayName, statsList: [] };
+                            let keysToExtract = [];
+                            if (catName === 'passing') keysToExtract = ['C/ATT', 'YDS', 'TD', 'INT'];
+                            else if (catName === 'rushing') keysToExtract = ['CAR', 'YDS', 'TD'];
+                            else if (catName === 'receiving') keysToExtract = ['REC', 'YDS', 'TD', 'TGTS'];
+                            else if (evSport === 'NBA' || evSport === 'NCAAB') keysToExtract = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', '3PT', '3PM'];
+                            else if (evSport === 'MLB') keysToExtract = ['H', 'HR', 'RBI', 'BB', 'IP', 'ER', 'K', 'SO'];
+                            else if (evSport === 'NHL') keysToExtract = ['G', 'A', 'PTS', 'SOG', 'BLK'];
+                            let keyIndices = [];
+                            if (keysToExtract.length > 0) labels.forEach((l, i) => { if (keysToExtract.includes(l.toUpperCase())) keyIndices.push(i); });
+                            else for (let k = 0; k < Math.min(4, labels.length); k++) keyIndices.push(k);
+
+                            keyIndices.forEach(ki => {
+                                let valStr = stats[ki];
+                                let labelName = (labels[ki] || '').toUpperCase();
+                                if (labelName === '3PT' && String(valStr).includes('-')) {
+                                    let made3 = parseFloat(String(valStr).split('-')[0]);
+                                    if (!isNaN(made3) && made3 > 0) foundStatsObj[athId].statsList.push(`${valStr} 3PT`);
+                                    return;
+                                }
+                                if (valStr && valStr !== '0' && valStr !== '0.0' && valStr !== '-' && valStr !== '--') {
+                                    let disp = labelName;
+                                    if (disp === 'YDS') {
+                                        if (catName === 'passing') disp = 'Pass YDS';
+                                        if (catName === 'rushing') disp = 'Rush YDS';
+                                        if (catName === 'receiving') disp = 'Rec YDS';
+                                    }
+                                    foundStatsObj[athId].statsList.push(`${valStr} ${disp}`);
+                                }
+                            });
+                        });
+                    });
+                });
+            }
+
+            let matchedAthletes = Object.values(athleteStatStore);
+            matchedAthletes.forEach(ath => {
+                let bk = ath.byKey;
+                let combos = [];
+                if (evSport === 'NFL' || evSport === 'NCAAF') {
+                    if (('rushing:YDS' in bk) || ('rushing:TD' in bk) || ('receiving:YDS' in bk) || ('receiving:TD' in bk)) {
+                        combos.push({ catName: '', labelName: 'ANYTIME_TD', displayLabel: 'TD', valNum: (bk['rushing:TD'] || 0) + (bk['receiving:TD'] || 0) });
+                        combos.push({ catName: '', labelName: 'RUSH_REC_YDS', displayLabel: 'Rush+Rec YDS', valNum: (bk['rushing:YDS'] || 0) + (bk['receiving:YDS'] || 0) });
+                    }
+                } else if (evSport === 'NBA' || evSport === 'NCAAB') {
+                    if (('PTS' in bk) || ('REB' in bk) || ('AST' in bk)) {
+                        combos.push({ catName: '', labelName: 'PRA', displayLabel: 'PRA', valNum: (bk['PTS'] || 0) + (bk['REB'] || 0) + (bk['AST'] || 0) });
+                        combos.push({ catName: '', labelName: 'PR', displayLabel: 'P+R', valNum: (bk['PTS'] || 0) + (bk['REB'] || 0) });
+                        combos.push({ catName: '', labelName: 'PA', displayLabel: 'P+A', valNum: (bk['PTS'] || 0) + (bk['AST'] || 0) });
+                        combos.push({ catName: '', labelName: 'RA', displayLabel: 'R+A', valNum: (bk['REB'] || 0) + (bk['AST'] || 0) });
+                    }
+                } else if (evSport === 'MLB') {
+                    if (('batting:H' in bk) || ('batting:R' in bk) || ('batting:RBI' in bk) || ('H' in bk) || ('R' in bk) || ('RBI' in bk)) {
+                        combos.push({ catName: '', labelName: 'HRR', displayLabel: 'H+R+RBI', valNum: (bk['batting:H'] ?? bk['H'] ?? 0) + (bk['batting:R'] ?? bk['R'] ?? 0) + (bk['batting:RBI'] ?? bk['RBI'] ?? 0) });
+                    }
+                }
+                if (combos.length > 0) ath.entries.unshift(...combos);
+            });
+
+            function buildPropWheel(leg, compact) {
+                let targetInfo = parsePropTarget(leg.play, evSport);
+                if (!targetInfo) return '';
+                let matchedAth = matchedAthletes.find(a => isAthleteMatch(a.athleteObj, leg.entity));
+                if (!matchedAth) return '';
+                let matchedStat = matchedAth.entries.find(st => doesStatMatchPropPlay(leg.play, st.labelName, st.catName, evSport));
+                if (!matchedStat) return '';
+
+                let valNum = matchedStat.valNum;
+                let pct = Math.min((valNum / targetInfo.target) * 100, 100);
+                let ringColor, label;
+                if (targetInfo.isUnder) {
+                    let isLost = valNum > targetInfo.target;
+                    ringColor = isLost ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)');
+                    let leftStr = Math.max(0, targetInfo.target - valNum).toFixed(1).replace(/\.0$/, '');
+                    label = compact ? `${valNum}/${targetInfo.displayTarget} (${leftStr} left)` : `${valNum}/${targetInfo.displayTarget} ${matchedStat.displayLabel} (${leftStr} left)`;
+                } else {
+                    let isHit = targetInfo.isPlus ? (valNum >= targetInfo.target) : (valNum > targetInfo.target);
+                    ringColor = isHit ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)');
+                    label = compact ? `${valNum}/${targetInfo.displayTarget} (${Math.round(pct)}%)` : `${valNum}/${targetInfo.displayTarget} ${matchedStat.displayLabel} (${Math.round(pct)}%)`;
+                }
+                return buildInlineWheelHtml(pct, ringColor, label);
+            }
+
+            if (isParlay) {
+                parsedLegs.forEach(leg => {
+                    if (leg.hasSplit && !propKeywordRegex.test(leg.play) && isGameMatch(home?.team, away?.team, leg.entity)) {
+                        let tw = buildTeamWheelForPlay(leg.entity, leg.play, true);
+                        if (tw) result.legWheels[leg.lIdx] = tw;
+                    } else {
+                        let pw = buildPropWheel({ entity: leg.matchEntity, play: leg.play }, true);
+                        if (pw) result.legWheels[leg.lIdx] = pw;
+                    }
+                });
+            } else {
+                let legsForPace = propLegs;
+                if (matchedAthletes.length > 0 && !legsForPace.some(leg => matchedAthletes.some(a => isAthleteMatch(a.athleteObj, leg.entity)))) {
+                    legsForPace = [{ lIdx: 0, entity: cleanDetails, play: cleanDetails }];
+                }
+                let paceW = '';
+                for (let leg of legsForPace) {
+                    paceW = buildPropWheel(leg, false);
+                    if (paceW) break;
+                }
+                let teamW = isStraightProp ? '' : buildTeamWheelForPlay(t1, cleanDetails, false);
+                result.straightWheelHtml = paceW || teamW;
+            }
+
+            Object.values(foundStatsObj).forEach(p => {
+                if (p.statsList.length > 0) {
+                    result.statsLines.push(`👤 ${p.name}: ${[...new Set(p.statsList)].join(', ')}`);
+                }
+            });
+
+            return result;
+        }
+
+        function renderScoreboardPending(pendingItems) {
+            const container = document.getElementById('pendingBetsList');
+            const summaryEl = document.getElementById('scoreboardSummaryText');
+            if (!container) return;
+
+            const gen = betsDataGeneration;
+            container.innerHTML = '<div class="loading-text">Loading live scoreboard...</div>';
+            if (summaryEl) summaryEl.textContent = `${pendingItems.length} Pending`;
+
+            let fetchMap = {};
+            pendingItems.forEach(item => {
+                if (!item.bet || !item.bet.date) return;
+                let dStr = item.bet.date.replace(/-/g, '');
+                let espnRaw = parseBetMeta(item.bet.details).espnRaw;
+                let links = espnRaw ? parseEspnLinks(espnRaw, item.bet.sport) : [];
+                if (links.length > 0) {
+                    links.forEach(l => {
+                        if (!espnSportMap[l.sport]) return;
+                        fetchMap[`${l.sport}_${dStr}`] = { sport: l.sport, dateStr: dStr };
+                    });
+                } else if (espnSportMap[item.bet.sport]) {
+                    fetchMap[`${item.bet.sport}_${dStr}`] = { sport: item.bet.sport, dateStr: dStr };
+                }
+            });
+
+            let eventsByKey = {};
+            let fetchPromises = Object.entries(fetchMap).map(([key, req]) => {
+                let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.dateStr}&limit=500`;
+                if (req.sport === 'NCAAB') url += '&groups=50';
+                if (req.sport === 'NCAAF') url += '&groups=80';
+                return fetch(url)
+                    .then(r => r.json())
+                    .then(data => { eventsByKey[key] = data.events || []; })
+                    .catch(() => { eventsByKey[key] = []; });
+            });
+
+            Promise.all(fetchPromises).then(() => {
+                if (gen !== betsDataGeneration || pendingViewMode !== 'scoreboard') return;
+
+                let gameGroups = {};
+                let cards = [];
+                let summaryTargets = {};
+
+                pendingItems.forEach(item => {
+                    let b = item.bet;
+                    let dStr = (b.date || '').replace(/-/g, '');
+                    let meta = parseBetMeta(b.details);
+                    let betKey = getBetIdentityKey(b);
+                    let t1 = (b.team1 || '').toLowerCase().replace(/\s+(bb|fb)$/i, '').trim();
+                    let t2 = (b.team2 || '').toLowerCase().replace(/\s+(bb|fb)$/i, '').trim();
+                    let matchedEntries = [];
+
+                    if (meta.espnRaw) {
+                        parseEspnLinks(meta.espnRaw, b.sport).forEach(l => {
+                            let evList = eventsByKey[`${l.sport}_${dStr}`] || [];
+                            let ev = evList.find(e => String(e.id) === String(l.id));
+                            if (ev) matchedEntries.push({ event: ev, sport: l.sport });
+                        });
+                    } else if (espnSportMap[b.sport]) {
+                        let evList = eventsByKey[`${b.sport}_${dStr}`] || [];
+                        let matchedEvent = evList.find(ev => {
+                            let comps = ev?.competitions?.[0]?.competitors || [];
+                            let home = comps.find(c => c.homeAway === 'home');
+                            let away = comps.find(c => c.homeAway === 'away');
+                            if (!home || !away) return false;
+                            return (t1 && isGameMatch(home.team, away.team, t1)) || (t2 && isGameMatch(home.team, away.team, t2));
+                        });
+                        if (matchedEvent) matchedEntries.push({ event: matchedEvent, sport: b.sport });
+                    }
+
+                    matchedEntries.sort((a, bEv) => {
+                        let tA = new Date(a.event.date).getTime();
+                        let tB = new Date(bEv.event.date).getTime();
+                        return (isNaN(tA) ? Infinity : tA) - (isNaN(tB) ? Infinity : tB);
+                    });
+
+                    let enrichedItem = { bet: b, idx: item.idx, betKey, matchedEntries };
+
+                    if (matchedEntries.length === 1) {
+                        let entry = matchedEntries[0];
+                        let ev = entry.event;
+                        let evSport = entry.sport;
+                        let state = ev?.status?.type?.state || 'pre';
+                        let comps = ev?.competitions?.[0]?.competitors || [];
+                        let home = comps.find(c => c.homeAway === 'home');
+                        let away = comps.find(c => c.homeAway === 'away');
+                        if (state === 'in' || state === 'post') {
+                            attemptAutoSettle(item.idx, home, away, t1, ev, evSport, betKey);
+                        }
+
+                        let gKey = `${evSport}_${ev.id}`;
+                        if (!gameGroups[gKey]) {
+                            let stMs = new Date(ev.date).getTime();
+                            gameGroups[gKey] = {
+                                kind: 'game',
+                                key: gKey,
+                                sport: evSport,
+                                event: ev,
+                                state,
+                                startTime: isNaN(stMs) ? Infinity : stMs,
+                                date: b.date || '',
+                                items: []
+                            };
+                            cards.push(gameGroups[gKey]);
+                        }
+                        gameGroups[gKey].items.push(enrichedItem);
+
+                        if (state === 'in' || state === 'post') {
+                            if (!summaryTargets[gKey]) summaryTargets[gKey] = { sport: evSport, event: ev, items: [] };
+                            summaryTargets[gKey].items.push(enrichedItem);
+                        }
+                    } else if (matchedEntries.length > 1) {
+                        let states = matchedEntries.map(e => e.event?.status?.type?.state || 'pre');
+                        let aggState = states.includes('in') ? 'in' : (states.every(s => s === 'post') ? 'post' : 'pre');
+                        let earliest = Math.min(...matchedEntries.map(e => {
+                            let t = new Date(e.event.date).getTime();
+                            return isNaN(t) ? Infinity : t;
+                        }));
+                        cards.push({
+                            kind: 'multi',
+                            key: `multi_${item.idx}`,
+                            sport: b.sport || 'MULTI',
+                            entries: matchedEntries,
+                            state: aggState,
+                            startTime: earliest,
+                            date: b.date || '',
+                            items: [enrichedItem]
+                        });
+                        matchedEntries.forEach(entry => {
+                            let st = entry.event?.status?.type?.state;
+                            if (st === 'in' || st === 'post') {
+                                let gKey = `${entry.sport}_${entry.event.id}`;
+                                if (!summaryTargets[gKey]) summaryTargets[gKey] = { sport: entry.sport, event: entry.event, items: [] };
+                                summaryTargets[gKey].items.push(enrichedItem);
+                            }
+                        });
+                    } else {
+                        cards.push({
+                            kind: 'unlinked',
+                            key: `unlinked_${item.idx}`,
+                            sport: b.sport || 'OTHER',
+                            state: 'unlinked',
+                            startTime: Infinity,
+                            date: b.date || '',
+                            items: [enrichedItem]
+                        });
+                    }
+                });
+
+                const stateRank = { in: 0, pre: 1, post: 2, unlinked: 3 };
+                function compareCards(a, b) {
+                    let rA = stateRank[a.state] ?? 3;
+                    let rB = stateRank[b.state] ?? 3;
+                    if (rA !== rB) return rA - rB;
+                    if (a.startTime !== b.startTime) return a.startTime - b.startTime;
+                    if (a.date !== b.date) return a.date.localeCompare(b.date);
+                    return (a.sport || '').localeCompare(b.sport || '');
+                }
+
+                function renderCardHtml(card) {
+                    let cls = card.state === 'in' ? ' is-live' : (card.state === 'post' ? ' is-post' : '');
+                    let betsHtml = `<div class="sb-bets-wrap">${card.items.map(it => buildScoreboardBetRowHtml(it.bet, it.idx)).join('')}</div>`;
+                    if (card.kind === 'game') {
+                        return `<div class="sb-card${cls}">${buildScoreboardHeaderHtml(card.event, card.sport, card.items.length)}${betsHtml}</div>`;
+                    }
+                    if (card.kind === 'multi') {
+                        let gamesHtml = card.entries.map(e => buildMiniScoreboardRowHtml(e.event, e.sport)).join('');
+                        return `<div class="sb-card${cls}">${gamesHtml}${betsHtml}</div>`;
+                    }
+                    return `<div class="sb-card" style="padding:8px;"><div class="sb-bets-wrap" style="margin-top:0; padding-top:0; border-top:none;">${card.items.map(it => buildScoreboardBetRowHtml(it.bet, it.idx)).join('')}</div></div>`;
+                }
+
+                let liveCardsCount = cards.filter(c => c.state === 'in').length;
+                if (summaryEl) {
+                    summaryEl.textContent = liveCardsCount > 0
+                        ? `🔴 ${liveCardsCount} Live • ${pendingItems.length} Bet${pendingItems.length === 1 ? '' : 's'}`
+                        : `${cards.length} Game${cards.length === 1 ? '' : 's'} • ${pendingItems.length} Bet${pendingItems.length === 1 ? '' : 's'}`;
+                }
+
+                let html = '';
+                if (scoreboardSortMode === 'time') {
+                    cards.sort(compareCards);
+                    const sections = [
+                        { key: 'in',       title: '🔴 Live Now' },
+                        { key: 'pre',      title: '📅 Upcoming' },
+                        { key: 'post',     title: '🏁 Final' },
+                        { key: 'unlinked', title: '📌 Other / Unlinked' }
+                    ];
+                    sections.forEach(sec => {
+                        let list = cards.filter(c => c.state === sec.key);
+                        if (list.length === 0) return;
+                        html += `<div class="sb-section-hdr"><span>${sec.title}</span><span style="opacity:0.75; font-size:10px;">${list.length}</span></div>`;
+                        html += list.map(renderCardHtml).join('');
+                    });
+                } else {
+                    let bySport = {};
+                    cards.forEach(c => {
+                        let sp = c.sport || 'OTHER';
+                        if (!bySport[sp]) bySport[sp] = [];
+                        bySport[sp].push(c);
+                    });
+                    let sportKeys = Object.keys(bySport).sort((a, b) => {
+                        let aLive = bySport[a].some(c => c.state === 'in') ? 0 : 1;
+                        let bLive = bySport[b].some(c => c.state === 'in') ? 0 : 1;
+                        if (aLive !== bLive) return aLive - bLive;
+                        return a.localeCompare(b);
+                    });
+                    sportKeys.forEach(sp => {
+                        let list = bySport[sp].sort(compareCards);
+                        let liveCnt = list.filter(c => c.state === 'in').length;
+                        let badge = liveCnt > 0 ? `<span style="color:#dc3545; font-size:10px;">🔴 ${liveCnt} LIVE</span>` : `<span style="opacity:0.75; font-size:10px;">${list.length}</span>`;
+                        html += `<div class="sb-section-hdr"><span>${sp}</span>${badge}</div>`;
+                        html += list.map(renderCardHtml).join('');
+                    });
+                }
+
+                container.innerHTML = html || '<p style="font-size:13px; opacity:0.7; text-align:center; margin-top:20px;">No pending bets.</p>';
+
+                // Fetch ESPN summary ONCE per unique live/post game and inject compact wheels/stats
+                Object.entries(summaryTargets).forEach(([gKey, target]) => {
+                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[target.sport].api}/summary?event=${target.event.id}`;
+                    fetch(url).then(r => r.json()).then(summaryData => {
+                        if (gen !== betsDataGeneration || pendingViewMode !== 'scoreboard') return;
+                        if (!window._liveSummaries) window._liveSummaries = {};
+                        window._liveSummaries[gKey] = summaryData;
+
+                        let isPost = target.event?.status?.type?.state === 'post';
+                        target.items.forEach(it => {
+                            if (isPost) {
+                                evaluatePropOrParlay(it.idx, it.matchedEntries, window._liveSummaries, it.betKey);
+                            }
+                            let rowEl = container.querySelector(`.sb-bet-row[data-bet-idx="${it.idx}"]`);
+                            if (!rowEl) return;
+
+                            let insights = computeScoreboardBetInsights(it.bet, target.event, target.sport, summaryData);
+                            if (insights.straightWheelHtml) {
+                                let wSlot = rowEl.querySelector('.sb-bet-wheels');
+                                if (wSlot) wSlot.innerHTML = insights.straightWheelHtml;
+                            }
+                            Object.entries(insights.legWheels).forEach(([lIdx, wHtml]) => {
+                                let legSlot = rowEl.querySelector(`.sb-leg-wheel[data-leg-idx="${lIdx}"]`);
+                                if (legSlot) legSlot.innerHTML = wHtml;
+                            });
+                            if (insights.statsLines.length > 0) {
+                                let sSlot = rowEl.querySelector('.sb-bet-stats');
+                                if (sSlot) {
+                                    let existing = new Set(Array.from(sSlot.querySelectorAll('div')).map(d => d.textContent));
+                                    insights.statsLines.forEach(line => {
+                                        if (!existing.has(line)) {
+                                            let d = document.createElement('div');
+                                            d.textContent = line;
+                                            sSlot.appendChild(d);
+                                        }
+                                    });
+                                }
+                            }
+                        });
+                    }).catch(e => console.log('Scoreboard summary error:', e));
+                });
+            });
+        }
+
         function renderPendingBets() {
             const container = document.getElementById('pendingBetsList');
             if (!container) return; 
+            syncPendingModeUI();
             
             let pendingItems = rawBetsData.map((b, i) => ({bet: b, idx: i})).filter(item => !item.bet.result || item.bet.result === 'Pending' || item.bet.result === '');
             
             if (pendingItems.length === 0) { 
+                let summaryEl = document.getElementById('scoreboardSummaryText');
+                if (summaryEl) summaryEl.textContent = '';
                 container.innerHTML = '<p style="font-size:13px; opacity:0.7; text-align:center; margin-top:20px;">No pending bets.</p>'; 
                 return; 
+            }
+
+            if (pendingViewMode === 'scoreboard') {
+                renderScoreboardPending(pendingItems);
+                return;
             }
             
             pendingItems.sort((a, b) => {
