@@ -191,8 +191,7 @@
 
         <div class="tab-container">
             <button class="tab-btn active" id="btnLog" onclick="switchTab('log')">Log</button>
-            <button class="tab-btn" id="btnPending" onclick="switchTab('pending')">Pending</button>
-            <button class="tab-btn" id="btnSettled" onclick="switchTab('settled')">Settled</button>
+            <button class="tab-btn" id="btnPending" onclick="switchTab('bets')">Bets</button>
             <button class="tab-btn" id="btnCal" onclick="switchTab('cal')">Calendar</button>
             <button class="tab-btn" id="btnDash" onclick="switchTab('dash')">Dashboard</button>
         </div>
@@ -260,31 +259,33 @@
             <div class="sticky-options"><div class="form-group checkbox-group"><input type="checkbox" id="keepSlip"><label for="keepSlip">Keep Bet In Slip</label></div></div>
         </div>
 
-        <!-- PENDING BETS VIEW -->
+        <!-- BETS VIEW (PENDING + SETTLED) -->
         <div id="viewPending" class="view-section">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom: 8px; border-bottom: 1px solid var(--input-border); padding-bottom: 6px; flex-wrap:wrap;">
-                <h3 style="margin: 0; color: var(--text-label); font-size: 15px; text-transform: uppercase; font-weight: 800;">Pending Bets</h3>
-                <div class="pending-seg" role="group" aria-label="Scoreboard sort mode">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom: 10px; border-bottom: 1px solid var(--input-border); padding-bottom: 8px; flex-wrap:wrap;">
+                <div class="pending-seg" role="group" aria-label="Bets view">
+                    <button type="button" id="btnBetsPending" class="pending-seg-btn active" onclick="setBetsSubTab('pending')">⏳ Pending</button>
+                    <button type="button" id="btnBetsSettled" class="pending-seg-btn" onclick="setBetsSubTab('settled')">✅ Settled</button>
+                </div>
+                <div id="pendingSortWrap" class="pending-seg" role="group" aria-label="Scoreboard sort mode">
                     <button type="button" id="btnSbSortTime" class="pending-seg-btn active" onclick="setScoreboardSortMode('time')">🔴 Live / Time</button>
                     <button type="button" id="btnSbSortSport" class="pending-seg-btn" onclick="setScoreboardSortMode('sport')">🏆 By Sport</button>
                 </div>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-                <span id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8;"></span>
-                <button type="button" onclick="openPendingShareCard()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:2px 7px; cursor:pointer; font-weight:bold;">📸 CARD</button>
+            <div id="pendingSubView">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
+                    <span id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8;"></span>
+                    <button type="button" onclick="openPendingShareCard()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:2px 7px; cursor:pointer; font-weight:bold;">📸 CARD</button>
+                </div>
+                <div id="pendingBetsList"><div class="loading-text">Fetching data...</div></div>
             </div>
-            <div id="pendingBetsList"><div class="loading-text">Fetching data...</div></div>
-        </div>
-
-        <!-- SETTLED BETS VIEW -->
-        <div id="viewSettled" class="view-section">
-            <h3 style="margin-top: 0; margin-bottom: 12px; color: var(--text-label); font-size: 15px; text-transform: uppercase; font-weight: 800; border-bottom: 1px solid var(--input-border); padding-bottom: 5px;">Settled Bets</h3>
-            <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
-                <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">Search</label><input type="text" id="settledSearch" onkeyup="renderSettledBets()" placeholder="Team, Book..." style="min-height:36px; padding:8px; font-size:13px;"></div>
-                <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">Start Date</label><input type="date" id="settledStart" onchange="renderSettledBets()" style="min-height:36px; padding:8px; font-size:13px;"></div>
-                <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">End Date</label><input type="date" id="settledEnd" onchange="renderSettledBets()" style="min-height:36px; padding:8px; font-size:13px;"></div>
+            <div id="settledSubView" style="display:none;">
+                <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">Search</label><input type="text" id="settledSearch" onkeyup="renderSettledBets()" placeholder="Team, Book..." style="min-height:36px; padding:8px; font-size:13px;"></div>
+                    <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">Start Date</label><input type="date" id="settledStart" onchange="renderSettledBets()" style="min-height:36px; padding:8px; font-size:13px;"></div>
+                    <div style="flex:1; min-width:100px;"><label style="font-size:12px; margin-bottom:4px;">End Date</label><input type="date" id="settledEnd" onchange="renderSettledBets()" style="min-height:36px; padding:8px; font-size:13px;"></div>
+                </div>
+                <div id="settledBetsList"><div class="loading-text">Fetching data...</div></div>
             </div>
-            <div id="settledBetsList"><div class="loading-text">Fetching data...</div></div>
         </div>
 
         <!-- CALENDAR VIEW -->
@@ -342,20 +343,6 @@
                     <div class="stat-row"><span class="stat-label">Net P/L:</span><span class="stat-value" id="rngPL">--</span></div>
                     <div class="stat-row"><span class="stat-label">Record:</span><span class="stat-value" id="rngRec">--</span></div>
                     <div class="stat-row"><span class="stat-label">ROI:</span><span class="stat-value" id="rngROI">--</span></div>
-                </div>
-
-                <div class="dash-card">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid var(--input-border); padding-bottom: 5px;">
-                        <h3 class="dash-title" style="margin: 0; padding: 0; border: none;">Hall of Fame</h3>
-                        <div style="display: flex; gap: 5px;">
-                            <button onclick="openYearInReview(2026)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:3px 7px; cursor:pointer; font-weight:bold;">2026</button>
-                            <button onclick="openYearInReview(2027)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:3px 7px; cursor:pointer; font-weight:bold;">2027</button>
-                        </div>
-                    </div>
-                    <div class="stat-row"><span class="stat-label">Best Day:</span><span class="stat-value" id="hofBestDay">--</span></div>
-                    <div class="stat-row"><span class="stat-label">Best Week:</span><span class="stat-value" id="hofBestWeek">--</span></div>
-                    <h4 style="color: var(--text-label); font-size: 13px; margin-top: 15px; margin-bottom: 5px; border-bottom: 1px solid var(--input-border); padding-bottom: 4px; text-transform: uppercase;">Monster Hits (>$300)</h4>
-                    <div id="hofMonsterBets"></div>
                 </div>
             </div>
         </div>
@@ -422,6 +409,14 @@
 
                 <div class="dash-card"><h3 class="dash-title">By Book</h3><div id="tableBooks"></div></div>
                 <div class="dash-card"><h3 class="dash-title">By Sport</h3><div id="tableSports"></div></div>
+
+                <div class="dash-card">
+                    <h3 class="dash-title">Hall of Fame</h3>
+                    <div class="stat-row"><span class="stat-label">Best Day:</span><span class="stat-value" id="hofBestDay">--</span></div>
+                    <div class="stat-row"><span class="stat-label">Best Week:</span><span class="stat-value" id="hofBestWeek">--</span></div>
+                    <h4 style="color: var(--text-label); font-size: 13px; margin-top: 15px; margin-bottom: 5px; border-bottom: 1px solid var(--input-border); padding-bottom: 4px; text-transform: uppercase;">Monster Hits (>$300)</h4>
+                    <div id="hofMonsterBets"></div>
+                </div>
                 
                 <div class="dash-card">
                     <div class="lb-header">
@@ -2876,26 +2871,54 @@ function renderTrueStraights() {
             
             if(dataFetched && document.getElementById('viewDash').classList.contains('active')) drawDowChart(); 
             if(dataFetched && document.getElementById('viewCal').classList.contains('active')) drawChart(); 
-            if(dataFetched && document.getElementById('viewPending').classList.contains('active')) renderPendingBets();
-            if(dataFetched && document.getElementById('viewSettled').classList.contains('active')) renderSettledBets();
+            if(dataFetched && document.getElementById('viewPending').classList.contains('active')) {
+                if (betsSubTab === 'settled') renderSettledBets();
+                else renderPendingBets();
+            }
+        }
+
+        let betsSubTab = 'pending';
+
+        function setBetsSubTab(sub) {
+            betsSubTab = sub === 'settled' ? 'settled' : 'pending';
+            const btnP = document.getElementById('btnBetsPending');
+            const btnS = document.getElementById('btnBetsSettled');
+            const subP = document.getElementById('pendingSubView');
+            const subS = document.getElementById('settledSubView');
+            const sortWrap = document.getElementById('pendingSortWrap');
+            if (btnP) btnP.classList.toggle('active', betsSubTab === 'pending');
+            if (btnS) btnS.classList.toggle('active', betsSubTab === 'settled');
+            if (subP) subP.style.display = betsSubTab === 'pending' ? 'block' : 'none';
+            if (subS) subS.style.display = betsSubTab === 'settled' ? 'block' : 'none';
+            if (sortWrap) sortWrap.style.display = betsSubTab === 'pending' ? 'inline-flex' : 'none';
+            if (dataFetched) {
+                if (betsSubTab === 'settled') renderSettledBets();
+                else renderPendingBets();
+            }
         }
 
         function switchTab(tab) {
-            ['viewLog', 'viewPending', 'viewSettled', 'viewCal', 'viewDash'].forEach(id => document.getElementById(id).classList.remove('active'));
-            ['btnLog', 'btnPending', 'btnSettled', 'btnCal', 'btnDash'].forEach(id => document.getElementById(id).classList.remove('active'));
+            ['viewLog', 'viewPending', 'viewCal', 'viewDash'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.remove('active');
+            });
+            ['btnLog', 'btnPending', 'btnCal', 'btnDash'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.remove('active');
+            });
             
             if (tab === 'log') {
                 document.getElementById('viewLog').classList.add('active');
                 document.getElementById('btnLog').classList.add('active');
-            } else if (tab === 'pending') {
+            } else if (tab === 'bets' || tab === 'pending') {
                 document.getElementById('viewPending').classList.add('active');
                 document.getElementById('btnPending').classList.add('active');
-                if (dataFetched) renderPendingBets();
+                setBetsSubTab('pending');
                 maybeRefreshStale();
             } else if (tab === 'settled') {
-                document.getElementById('viewSettled').classList.add('active');
-                document.getElementById('btnSettled').classList.add('active');
-                if (dataFetched) renderSettledBets();
+                document.getElementById('viewPending').classList.add('active');
+                document.getElementById('btnPending').classList.add('active');
+                setBetsSubTab('settled');
                 maybeRefreshStale();
             } else if (tab === 'cal') {
                 document.getElementById('viewCal').classList.add('active');
@@ -2912,6 +2935,7 @@ function renderTrueStraights() {
                 if (dataFetched) {
                     document.getElementById('dashLoader').style.display = 'none';
                     document.getElementById('dashContainer').style.display = 'block';
+                    renderHallOfFame();
                     drawDowChart();
                 }
                 maybeRefreshStale();
@@ -5078,6 +5102,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     renderTagGrid(); 
                     renderSpawnsTracker();
                     renderTrueStraights();
+                    renderHallOfFame();
                     renderLeaderboard(); 
                     renderPendingBets(); 
                     renderSettledBets(); 
