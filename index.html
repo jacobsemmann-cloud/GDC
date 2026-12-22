@@ -422,8 +422,6 @@
 
                 <div class="dash-card"><h3 class="dash-title">By Book</h3><div id="tableBooks"></div></div>
                 <div class="dash-card"><h3 class="dash-title">By Sport</h3><div id="tableSports"></div></div>
-                <div class="dash-card"><h3 class="dash-title">P/L By Bet Type (Sport)</h3><div id="tableBetTypeSport"></div></div>
-                <div class="dash-card"><h3 class="dash-title">P/L By Bet Type (Book)</h3><div id="tableBetTypeBook"></div></div>
                 
                 <div class="dash-card">
                     <div class="lb-header">
@@ -485,6 +483,7 @@
                 <option value="TODAY">Today</option>
             </select>
             <div id="sportModalStats" class="dash-card" style="margin-bottom: 12px; padding: 10px;"></div>
+            <div id="sportModalBetTypes" class="dash-card" style="margin-bottom: 12px; padding: 10px;"></div>
             <h4 style="color:var(--text-label); font-size:13px; margin-bottom:8px; text-transform:uppercase; border-bottom:1px solid var(--input-border); padding-bottom:4px;">Historical Bets</h4>
             <div id="sportModalBetsList"></div>
         </div>
@@ -4415,6 +4414,7 @@ function renderTrueStraights() {
             else if (filter === 'YTD') bets = bets.filter(b => b.date && b.date.startsWith(currentY));
             
             let pl = 0, wagered = 0, w = 0, l = 0, p = 0;
+            let betTypeMap = {};
             
             bets.forEach(b => {
                 if (b.result === 'W' || b.result === 'L' || b.result === 'P') {
@@ -4423,6 +4423,13 @@ function renderTrueStraights() {
                     if (b.result === 'W') w++;
                     else if (b.result === 'L') l++;
                     else p++;
+
+                    let bt = (b.betType || 'Other').trim();
+                    if (!betTypeMap[bt]) betTypeMap[bt] = { name: bt, w: 0, l: 0, p: 0, pl: 0 };
+                    betTypeMap[bt].pl += b.pl;
+                    if (b.result === 'W') betTypeMap[bt].w++;
+                    else if (b.result === 'L') betTypeMap[bt].l++;
+                    else betTypeMap[bt].p++;
                 }
             });
             
@@ -4435,6 +4442,24 @@ function renderTrueStraights() {
                 <div class="stat-row"><span class="stat-label">ROI:</span><span class="stat-value" style="color:${getColor(formatPL(pl))}">${roi}</span></div>
             `;
             document.getElementById('sportModalStats').innerHTML = statsHtml;
+
+            let btBox = document.getElementById('sportModalBetTypes');
+            if (btBox) {
+                let btRows = Object.values(betTypeMap).sort((a, b) => b.pl - a.pl);
+                if (btRows.length === 0) {
+                    btBox.style.display = 'none';
+                    btBox.innerHTML = '';
+                } else {
+                    let btHtml = '<h4 style="color:var(--text-label); font-size:12px; margin:0 0 6px 0; text-transform:uppercase; border-bottom:1px solid var(--input-border); padding-bottom:4px;">P/L By Bet Type</h4>';
+                    btHtml += '<div class="table-wrapper"><table><tr><th>Bet Type</th><th class="text-right">Record</th><th class="text-right">P/L</th></tr>';
+                    btRows.forEach(r => {
+                        let plTxt = formatPL(r.pl);
+                        btHtml += `<tr><td style="font-weight:bold;">${r.name}</td><td class="text-right">${r.w}-${r.l}-${r.p}</td><td class="text-right" style="color:${getColor(plTxt)}; font-weight:bold;">${plTxt}</td></tr>`;
+                    });
+                    btBox.innerHTML = btHtml + '</table></div>';
+                    btBox.style.display = 'block';
+                }
+            }
             
             let betsHtml = '';
             if (bets.length === 0) {
@@ -4595,13 +4620,6 @@ function openShareCard(dateStr, pendingOnly) {
             if (e.target == document.getElementById('sportModal')) document.getElementById('sportModal').style.display='none';
             if (e.target == document.getElementById('yearReviewModal')) document.getElementById('yearReviewModal').style.display='none';
 if (e.target == document.getElementById('shareCardModal')) document.getElementById('shareCardModal').style.display='none';
-        }
-
-        function buildPivotTable(dataArray) {
-            if (!dataArray || dataArray.length < 2) return '<p style="font-size:13px;">Awaiting Data...</p>';
-            let html = '<div class="table-wrapper"><table><tr>'; let colCount = 0; dataArray[0].forEach(h => { if (h !== "") { html += `<th>${h}</th>`; colCount++; } }); html += '</tr>';
-            for (let i = 1; i < dataArray.length; i++) { html += '<tr>'; for (let j = 0; j < colCount; j++) { let cell = dataArray[i][j] || ""; let style = (j > 0 && cell !== "") ? ` class="text-right" style="color:${getColor(cell)}; font-weight:bold;"` : (j > 0 ? ' class="text-right"' : ''); html += `<td${style}>${cell}</td>`; } html += '</tr>'; }
-            return html + '</table></div>';
         }
 
         function renderLeaderboard() {
@@ -5046,8 +5064,6 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                         sHtml += `<tr><td class="clickable-row" onclick="openSportModal('${s[0]}')" style="text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer;">${s[0]}</td><td class="text-right">${s[1]}</td><td class="text-right" style="color:${getColor(s[2])}; font-weight:bold;">${s[2]}</td><td class="text-right">${s[3]}</td></tr>`; 
                     }); 
                     document.getElementById('tableSports').innerHTML = sHtml + '</table>';
-                    
-                    document.getElementById('tableBetTypeSport').innerHTML = buildPivotTable(data.betTypeSport); document.getElementById('tableBetTypeBook').innerHTML = buildPivotTable(data.betTypeBook);
 
                     rawBetsData = data.rawBets || []; rawBetsData.forEach(b => { b.pl = parseFloat(b.pl) || 0; b.wager = parseFloat(b.wager) || 0; });
                     betsDataGeneration++;
