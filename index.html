@@ -175,6 +175,10 @@
         .yir-stat-lbl { font-size: 10px; text-transform: uppercase; opacity: 0.7; font-weight: 700; }
         .yir-stat-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
         .yir-sec-hdr { color: var(--text-label); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; margin: 14px 0 6px 0; padding-bottom: 4px; border-bottom: 1px solid var(--input-border); }
+        .slip-dropzone { border: 1.5px dashed var(--text-label); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; background: var(--bg-base); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; transition: background 0.15s, border-color 0.15s; }
+        .slip-dropzone:hover, .slip-dropzone.drag-over { background: var(--win-color); border-style: solid; }
+        .slip-queue-bar { display: none; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; margin-bottom: 10px; border-radius: 7px; background: var(--panel-bg); border: 1px solid var(--text-label); font-size: 11.5px; font-weight: 700; }
+        .slip-queue-btn { background: transparent; border: 1px solid var(--input-border); color: var(--text-main); border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; cursor: pointer; }
     </style>
 </head>
 <body class="dark-mode">
@@ -199,6 +203,24 @@
         <!-- LOG BET VIEW -->
         <div id="viewLog" class="view-section active">
             <input type="hidden" id="espnId" value="">
+            <input type="file" id="slipFileInput" accept="image/*" style="display:none;" onchange="handleSlipFileInput(this)">
+            <div id="slipDropZone" class="slip-dropzone" onclick="document.getElementById('slipFileInput').click()" ondragover="handleSlipDragOver(event)" ondragleave="handleSlipDragLeave(event)" ondrop="handleSlipDrop(event)">
+                <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+                    <span style="font-size:15px;">📸</span>
+                    <div style="min-width:0;">
+                        <div style="font-size:12px; font-weight:800; color:var(--text-label); line-height:1.2;">Scan Bet Slip</div>
+                        <div id="slipScanStatus" style="font-size:10px; opacity:0.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Tap, drop, or paste (Cmd+V) screenshot</div>
+                    </div>
+                </div>
+                <span style="font-size:10px; font-weight:800; color:var(--text-label); border:1px solid var(--text-label); border-radius:4px; padding:2px 7px; flex-shrink:0;">UPLOAD</span>
+            </div>
+            <div id="slipQueueBar" class="slip-queue-bar">
+                <span id="slipQueueLabel" style="color:var(--text-label);">Bet 1 of 1</span>
+                <div style="display:flex; gap:5px;">
+                    <button type="button" class="slip-queue-btn" onclick="skipQueuedSlipBet()">Skip →</button>
+                    <button type="button" class="slip-queue-btn" onclick="clearSlipQueue()">Clear</button>
+                </div>
+            </div>
             <div class="form-group"><label>Sportsbook</label><select id="book"><option value="DraftKings">DraftKings</option><option value="FanDuel">FanDuel</option><option value="Caesars">Caesars</option><option value="BetRivers">BetRivers</option><option value="MGM">MGM</option><option value="Bet365">Bet365</option><option value="PrizePicks">PrizePicks</option><option value="ProphetX">ProphetX</option><option value="Fanatics">Fanatics</option></select></div>
             <div style="display: flex; gap: 8px;">
                 <div class="form-group" style="flex: 1;"><label>Date</label><input type="date" id="date"></div>
@@ -772,6 +794,22 @@
             document.addEventListener('visibilitychange', function() {
                 if (document.visibilityState === 'visible' && dataFetched && (Date.now() - lastMasterFetchAt > STALE_REFRESH_MS)) {
                     fetchMasterData(true);
+                }
+            });
+
+            document.addEventListener('paste', function(e) {
+                const logView = document.getElementById('viewLog');
+                if (!logView || !logView.classList.contains('active')) return;
+                const items = (e.clipboardData && e.clipboardData.items) ? e.clipboardData.items : [];
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].type && items[i].type.indexOf('image/') === 0) {
+                        const file = items[i].getAsFile();
+                        if (file) {
+                            e.preventDefault();
+                            processSlipImageFile(file);
+                            break;
+                        }
+                    }
                 }
             });
         };
@@ -5206,8 +5244,331 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             btn.disabled = true; btn.textContent = "SENDING...";
             
             postToSheet(finalData)
-            .then(data => { if (data.status === "success") { statusDiv.textContent = editingBet ? "Bet Updated!" : "Bet Logged!"; statusDiv.className = "success"; if (editingBet || !keepSlip) { cancelEdit(); } fetchMasterData(true, true); } else { statusDiv.textContent = "Error: " + data.message; statusDiv.className = "error"; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; } statusDiv.style.display = "block"; btn.disabled = false; })
+            .then(data => {
+                if (data.status === "success") {
+                    statusDiv.textContent = editingBet ? "Bet Updated!" : "Bet Logged!";
+                    statusDiv.className = "success";
+                    if (editingBet || !keepSlip) { cancelEdit(); }
+                    fetchMasterData(true, true);
+                    if (!editingBet && slipImportQueue.length > 0) {
+                        advanceSlipQueue();
+                    }
+                } else {
+                    statusDiv.textContent = "Error: " + data.message;
+                    statusDiv.className = "error";
+                    btn.textContent = editingBet ? "UPDATE BET" : "LOG BET";
+                }
+                statusDiv.style.display = "block";
+                btn.disabled = false;
+            })
             .catch(e => { statusDiv.textContent = "CRASH: " + e.message; statusDiv.className = "error"; statusDiv.style.display = "block"; btn.disabled = false; btn.textContent = editingBet ? "UPDATE BET" : "LOG BET"; });
+        }
+
+        // ==========================================
+        // SMART BET-SLIP SCREENSHOT IMPORTER
+        // ==========================================
+        let slipImportQueue = [];
+        let slipImportTotal = 0;
+        let slipImportIndex = 0;
+        let slipAutoLinkSeq = 0;
+
+        function setSlipStatus(msg, isError) {
+            const el = document.getElementById('slipScanStatus');
+            if (!el) return;
+            el.textContent = msg;
+            el.style.color = isError ? 'var(--loss-text)' : '';
+            el.style.opacity = isError ? '1' : '0.85';
+        }
+
+        function updateSlipQueueUI() {
+            const bar = document.getElementById('slipQueueBar');
+            const lbl = document.getElementById('slipQueueLabel');
+            if (!bar || !lbl) return;
+            if (slipImportTotal > 1 && slipImportIndex < slipImportTotal) {
+                lbl.textContent = `Queued Slip: Bet ${slipImportIndex + 1} of ${slipImportTotal}`;
+                bar.style.display = 'flex';
+            } else {
+                bar.style.display = 'none';
+            }
+        }
+
+        function clearSlipQueue() {
+            slipImportQueue = [];
+            slipImportTotal = 0;
+            slipImportIndex = 0;
+            updateSlipQueueUI();
+            setSlipStatus('Tap, drop, or paste (Cmd+V) screenshot', false);
+        }
+
+        function advanceSlipQueue() {
+            if (slipImportQueue.length === 0) {
+                slipImportTotal = 0;
+                slipImportIndex = 0;
+                updateSlipQueueUI();
+                return;
+            }
+            const nextBet = slipImportQueue.shift();
+            slipImportIndex++;
+            updateSlipQueueUI();
+            applyParsedSlipToForm(nextBet);
+        }
+
+        function skipQueuedSlipBet() {
+            if (slipImportQueue.length === 0) {
+                clearSlipQueue();
+                cancelEdit();
+                return;
+            }
+            advanceSlipQueue();
+        }
+
+        function handleSlipDragOver(e) {
+            e.preventDefault();
+            const dz = document.getElementById('slipDropZone');
+            if (dz) dz.classList.add('drag-over');
+        }
+
+        function handleSlipDragLeave(e) {
+            e.preventDefault();
+            const dz = document.getElementById('slipDropZone');
+            if (dz) dz.classList.remove('drag-over');
+        }
+
+        function handleSlipDrop(e) {
+            e.preventDefault();
+            const dz = document.getElementById('slipDropZone');
+            if (dz) dz.classList.remove('drag-over');
+            const files = e.dataTransfer && e.dataTransfer.files;
+            if (files && files.length > 0) processSlipImageFile(files[0]);
+        }
+
+        function handleSlipFileInput(input) {
+            if (input && input.files && input.files.length > 0) {
+                processSlipImageFile(input.files[0]);
+                input.value = '';
+            }
+        }
+
+        function compressSlipImage(file) {
+            return new Promise((resolve, reject) => {
+                if (!file || (file.type && !file.type.startsWith('image/'))) {
+                    reject(new Error('Please select an image screenshot.'));
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Could not read image file.'));
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('Invalid image format.'));
+                    img.onload = () => {
+                        const maxDim = 1400;
+                        let w = img.width, h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+                            else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                        resolve({ imageBase64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function processSlipImageFile(file) {
+            setSlipStatus('⏳ Reading slip with Gemini...', false);
+            compressSlipImage(file)
+                .then(({ imageBase64, mimeType }) => {
+                    const todayStr = formatDateObj(new Date());
+                    return postToSheet({
+                        action: 'parseSlip',
+                        imageBase64,
+                        mimeType,
+                        today: todayStr
+                    });
+                })
+                .then(data => {
+                    if (!data || data.status !== 'success' || !Array.isArray(data.bets) || data.bets.length === 0) {
+                        setSlipStatus((data && data.message) || 'Could not parse slip.', true);
+                        return;
+                    }
+                    const firstBet = data.bets[0];
+                    slipImportQueue = data.bets.slice(1);
+                    slipImportTotal = data.bets.length;
+                    slipImportIndex = 0;
+                    updateSlipQueueUI();
+                    applyParsedSlipToForm(firstBet);
+                    setSlipStatus(
+                        data.bets.length > 1
+                            ? `✅ Found ${data.bets.length} bets! Review & log Bet 1.`
+                            : '✅ Slip parsed! Matching ESPN game...',
+                        false
+                    );
+                })
+                .catch(err => {
+                    setSlipStatus('Scan failed: ' + err.message, true);
+                });
+        }
+
+        function applyParsedSlipToForm(bet) {
+            if (!bet) return;
+            cancelEdit();
+
+            const bookEl = document.getElementById('book');
+            if (bet.book && bookEl) {
+                const hasOpt = Array.from(bookEl.options || []).some(o => o.value === bet.book);
+                if (hasOpt) bookEl.value = bet.book;
+            }
+            if (bet.date) document.getElementById('date').value = bet.date;
+            if (bet.sport) document.getElementById('sport').value = bet.sport;
+            if (bet.betType) document.getElementById('betType').value = bet.betType;
+            document.getElementById('team1').value = bet.team1 || '';
+            document.getElementById('team2').value = bet.team2 || '';
+            document.getElementById('result').value = bet.result || '';
+            document.getElementById('freeBet').checked = !!bet.isFreeBet;
+            if (bet.wager !== '' && bet.wager !== undefined && bet.wager !== null) {
+                document.getElementById('wager').value = bet.wager;
+            }
+
+            if (bet.oddsMode === 'PCT') {
+                setOddsMode('PCT', false);
+            } else {
+                setOddsMode('US', false);
+            }
+            if (bet.odds !== '' && bet.odds !== undefined && bet.odds !== null) {
+                document.getElementById('odds').value = bet.odds;
+            }
+            updateOddsPreview();
+
+            const isP = !!bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0;
+            document.getElementById('parlay').checked = isP;
+            document.getElementById('parlayBuilder').style.display = isP ? 'block' : 'none';
+            document.getElementById('detailsGroup').style.display = isP ? 'none' : 'flex';
+            document.getElementById('parlayLegsContainer').innerHTML = '';
+
+            if (isP) {
+                document.getElementById('details').value = '';
+                bet.legs.forEach(lg => {
+                    const legText = (lg.entity && lg.play) ? `${lg.entity} :: ${lg.play}` : (lg.play || lg.entity || '');
+                    if (legText) addParlayLeg(legText, false);
+                });
+            } else {
+                document.getElementById('details').value = bet.details || '';
+            }
+
+            toggleSpawnsMode();
+            autoLinkEspnForParsedBet(bet);
+        }
+
+        function matchTeamsToEvent(events, candidates) {
+            const cleanCands = (candidates || []).map(c => String(c || '').trim()).filter(c => c.length >= 2);
+            if (cleanCands.length === 0 || !Array.isArray(events)) return null;
+            for (let i = 0; i < cleanCands.length; i++) {
+                const cand = cleanCands[i];
+                const found = events.find(ev => {
+                    const comps = ev?.competitions?.[0]?.competitors || [];
+                    const home = comps.find(c => c.homeAway === 'home');
+                    const away = comps.find(c => c.homeAway === 'away');
+                    if (!home || !away) return false;
+                    return isGameMatch(home.team, away.team, cand);
+                });
+                if (found) return found;
+            }
+            return null;
+        }
+
+        function autoLinkEspnForParsedBet(bet) {
+            const seq = ++slipAutoLinkSeq;
+            const dateStr = (bet.date || document.getElementById('date').value || '').replace(/-/g, '');
+            if (!dateStr) return Promise.resolve([]);
+
+            const sportsNeeded = new Set();
+            if (bet.sport && espnSportMap[bet.sport]) sportsNeeded.add(bet.sport);
+            if (Array.isArray(bet.legs)) {
+                bet.legs.forEach(l => {
+                    if (l.sport && espnSportMap[l.sport]) sportsNeeded.add(l.sport);
+                });
+            }
+            if (sportsNeeded.size === 0) return Promise.resolve([]);
+
+            const eventsBySport = {};
+            const fetches = Array.from(sportsNeeded).map(sp => {
+                let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sp].api}/scoreboard?dates=${dateStr}&limit=500`;
+                if (sp === 'NCAAB') url += '&groups=50';
+                if (sp === 'NCAAF') url += '&groups=80';
+                return fetch(url)
+                    .then(r => r.json())
+                    .then(d => { eventsBySport[sp] = d.events || []; })
+                    .catch(() => { eventsBySport[sp] = []; });
+            });
+
+            return Promise.all(fetches).then(() => {
+                if (seq !== slipAutoLinkSeq) return [];
+                const linkedKeys = [];
+                const seen = new Set();
+
+                function addMatched(sp, ev) {
+                    if (!ev || !ev.id) return;
+                    const key = `${sp}:${ev.id}`;
+                    if (seen.has(key)) return;
+                    seen.add(key);
+                    linkedKeys.push(key);
+                    linkerEventCache[key] = ev;
+                }
+
+                if (bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0) {
+                    bet.legs.forEach(lg => {
+                        const spList = (lg.sport && espnSportMap[lg.sport]) ? [lg.sport] : Array.from(sportsNeeded);
+                        const cands = [];
+                        if (Array.isArray(lg.matchupTeams) && lg.matchupTeams.length >= 2) {
+                            cands.push(`${lg.matchupTeams[0]} vs ${lg.matchupTeams[1]}`);
+                        }
+                        if (Array.isArray(lg.matchupTeams)) cands.push(...lg.matchupTeams);
+                        if (lg.entity) cands.push(lg.entity);
+
+                        for (let s = 0; s < spList.length; s++) {
+                            const sp = spList[s];
+                            const ev = matchTeamsToEvent(eventsBySport[sp], cands);
+                            if (ev) { addMatched(sp, ev); break; }
+                        }
+                    });
+                } else {
+                    const sp = espnSportMap[bet.sport] ? bet.sport : Array.from(sportsNeeded)[0];
+                    const cands = [];
+                    if (Array.isArray(bet.matchupTeams) && bet.matchupTeams.length >= 2) {
+                        cands.push(`${bet.matchupTeams[0]} vs ${bet.matchupTeams[1]}`);
+                    }
+                    if (bet.team1 && bet.team2) cands.push(`${bet.team1} vs ${bet.team2}`);
+                    if (Array.isArray(bet.matchupTeams)) cands.push(...bet.matchupTeams);
+                    if (bet.team1) cands.push(bet.team1);
+                    if (bet.team2) cands.push(bet.team2);
+
+                    const ev = matchTeamsToEvent(eventsBySport[sp], cands);
+                    if (ev) addMatched(sp, ev);
+                }
+
+                if (linkedKeys.length > 0) {
+                    const joined = linkedKeys.join(',');
+                    document.getElementById('espnId').value = joined;
+                    const btnGame = document.getElementById('btnLinkGame');
+                    if (btnGame) { btnGame.textContent = '✅ Linked'; btnGame.style.backgroundColor = '#32CD32'; }
+                    const btnParlay = document.getElementById('btnLinkGameParlay');
+                    if (btnParlay) { btnParlay.textContent = `✅ Linked (${linkedKeys.length})`; btnParlay.style.backgroundColor = '#32CD32'; }
+                    refreshLinkedGameRosters(joined, bet.date || document.getElementById('date').value, bet.sport);
+                    const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
+                    setSlipStatus(`✅ Filled${qNote} • 🔗 Linked ${linkedKeys.length} ESPN game${linkedKeys.length === 1 ? '' : 's'}`, false);
+                } else {
+                    const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
+                    setSlipStatus(`✅ Filled${qNote} • Click 🔗 Link Game if needed`, false);
+                }
+                return linkedKeys;
+            });
         }
     </script>
 </body>
