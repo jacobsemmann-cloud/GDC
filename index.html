@@ -5674,8 +5674,8 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     if (seq !== slipAutoLinkSeq) return [];
                 }
 
-                const legInputs = bet.parlay
-                    ? Array.from(document.querySelectorAll('#parlayLegsContainer input[type="text"]'))
+                const legPlayerInputs = bet.parlay
+                    ? Array.from(document.querySelectorAll('#parlayLegsContainer .leg-player'))
                     : [];
 
                 playerTargets.forEach(pt => {
@@ -5697,11 +5697,11 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
 
                     if (matchedEntry) {
                         addMatched(matchedEntry.sp, matchedEntry.ev);
-                        // Clean up middle initials / accents in form input to match ESPN's exact displayName
+                        // Clean up middle initials / accents in the player input to match ESPN's exact displayName
                         const canonical = matchedAth?.athlete?.displayName || '';
                         if (canonical && canonical.toLowerCase() !== pt.entity.toLowerCase()) {
-                            if (pt.legIdx >= 0 && legInputs[pt.legIdx]) {
-                                legInputs[pt.legIdx].value = pt.play ? `${canonical} :: ${pt.play}` : canonical;
+                            if (pt.legIdx >= 0 && legPlayerInputs[pt.legIdx]) {
+                                legPlayerInputs[pt.legIdx].value = canonical;
                             } else if (pt.legIdx === -1) {
                                 const t1El = document.getElementById('team1');
                                 if (t1El) t1El.value = canonical;
