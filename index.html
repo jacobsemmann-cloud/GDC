@@ -266,16 +266,10 @@
                     <button type="button" id="btnBetsPending" class="pending-seg-btn active" onclick="setBetsSubTab('pending')">⏳ Pending</button>
                     <button type="button" id="btnBetsSettled" class="pending-seg-btn" onclick="setBetsSubTab('settled')">✅ Settled</button>
                 </div>
-                <div id="pendingSortWrap" class="pending-seg" role="group" aria-label="Scoreboard sort mode">
-                    <button type="button" id="btnSbSortTime" class="pending-seg-btn active" onclick="setScoreboardSortMode('time')">🔴 Live / Time</button>
-                    <button type="button" id="btnSbSortSport" class="pending-seg-btn" onclick="setScoreboardSortMode('sport')">🏆 By Sport</button>
-                </div>
+                <button type="button" id="btnPendingShareCard" onclick="openPendingShareCard()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:3px 8px; cursor:pointer; font-weight:bold;">📸 CARD</button>
             </div>
             <div id="pendingSubView">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px;">
-                    <span id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8;"></span>
-                    <button type="button" onclick="openPendingShareCard()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:2px 7px; cursor:pointer; font-weight:bold;">📸 CARD</button>
-                </div>
+                <div id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8; margin-bottom:6px;"></div>
                 <div id="pendingBetsList"><div class="loading-text">Fetching data...</div></div>
             </div>
             <div id="settledSubView" style="display:none;">
@@ -541,10 +535,9 @@
         let tempLinkedGameIds = new Set();
         let currentSportModalTarget = '';
         
-        // Tag Archive & Pending Scoreboard Sort State
+        // Tag Archive State
         let archivedTags = JSON.parse(localStorage.getItem('archivedTags') || '[]');
         let showingArchivedTags = false;
-        let scoreboardSortMode = localStorage.getItem('scoreboardSortMode') || 'time';
 
         // ESPN API & Web Slugs Mapping
         const espnSportMap = {
@@ -771,7 +764,6 @@
                 else if (oddsInputMode === 'PCT') setOddsMode('US', true);
             });
 
-            syncPendingModeUI();
             fetchMasterData(true);
 
             document.addEventListener('visibilitychange', function() {
@@ -2885,12 +2877,12 @@ function renderTrueStraights() {
             const btnS = document.getElementById('btnBetsSettled');
             const subP = document.getElementById('pendingSubView');
             const subS = document.getElementById('settledSubView');
-            const sortWrap = document.getElementById('pendingSortWrap');
+            const shareBtn = document.getElementById('btnPendingShareCard');
             if (btnP) btnP.classList.toggle('active', betsSubTab === 'pending');
             if (btnS) btnS.classList.toggle('active', betsSubTab === 'settled');
             if (subP) subP.style.display = betsSubTab === 'pending' ? 'block' : 'none';
             if (subS) subS.style.display = betsSubTab === 'settled' ? 'block' : 'none';
-            if (sortWrap) sortWrap.style.display = betsSubTab === 'pending' ? 'inline-flex' : 'none';
+            if (shareBtn) shareBtn.style.display = betsSubTab === 'pending' ? 'inline-block' : 'none';
             if (dataFetched) {
                 if (betsSubTab === 'settled') renderSettledBets();
                 else renderPendingBets();
@@ -3255,20 +3247,6 @@ function renderTrueStraights() {
                     ${gamecastFallback}
                 </div>
             </div>`;
-        }
-
-        function syncPendingModeUI() {
-            let btnTime = document.getElementById('btnSbSortTime');
-            let btnSport = document.getElementById('btnSbSortSport');
-            if (btnTime) btnTime.classList.toggle('active', scoreboardSortMode === 'time');
-            if (btnSport) btnSport.classList.toggle('active', scoreboardSortMode === 'sport');
-        }
-
-        function setScoreboardSortMode(mode) {
-            scoreboardSortMode = mode === 'sport' ? 'sport' : 'time';
-            localStorage.setItem('scoreboardSortMode', scoreboardSortMode);
-            syncPendingModeUI();
-            if (dataFetched) renderPendingBets();
         }
 
         function openPendingShareCard() {
@@ -4023,41 +4001,19 @@ function renderTrueStraights() {
                 }
 
                 let html = '';
-                if (scoreboardSortMode === 'time') {
-                    cards.sort(compareCards);
-                    const sections = [
-                        { key: 'in',       title: '🔴 Live Now' },
-                        { key: 'pre',      title: '📅 Upcoming' },
-                        { key: 'post',     title: '🏁 Final' },
-                        { key: 'unlinked', title: '📌 Other / Unlinked' }
-                    ];
-                    sections.forEach(sec => {
-                        let list = cards.filter(c => c.state === sec.key);
-                        if (list.length === 0) return;
-                        html += `<div class="sb-section-hdr"><span>${sec.title}</span><span style="opacity:0.75; font-size:10px;">${list.length}</span></div>`;
-                        html += list.map(renderCardHtml).join('');
-                    });
-                } else {
-                    let bySport = {};
-                    cards.forEach(c => {
-                        let sp = c.sport || 'OTHER';
-                        if (!bySport[sp]) bySport[sp] = [];
-                        bySport[sp].push(c);
-                    });
-                    let sportKeys = Object.keys(bySport).sort((a, b) => {
-                        let aLive = bySport[a].some(c => c.state === 'in') ? 0 : 1;
-                        let bLive = bySport[b].some(c => c.state === 'in') ? 0 : 1;
-                        if (aLive !== bLive) return aLive - bLive;
-                        return a.localeCompare(b);
-                    });
-                    sportKeys.forEach(sp => {
-                        let list = bySport[sp].sort(compareCards);
-                        let liveCnt = list.filter(c => c.state === 'in').length;
-                        let badge = liveCnt > 0 ? `<span style="color:#dc3545; font-size:10px;">🔴 ${liveCnt} LIVE</span>` : `<span style="opacity:0.75; font-size:10px;">${list.length}</span>`;
-                        html += `<div class="sb-section-hdr"><span>${sp}</span>${badge}</div>`;
-                        html += list.map(renderCardHtml).join('');
-                    });
-                }
+                cards.sort(compareCards);
+                const sections = [
+                    { key: 'in',       title: '🔴 Live Now' },
+                    { key: 'pre',      title: '📅 Upcoming' },
+                    { key: 'post',     title: '🏁 Final' },
+                    { key: 'unlinked', title: '📌 Other / Unlinked' }
+                ];
+                sections.forEach(sec => {
+                    let list = cards.filter(c => c.state === sec.key);
+                    if (list.length === 0) return;
+                    html += `<div class="sb-section-hdr"><span>${sec.title}</span><span style="opacity:0.75; font-size:10px;">${list.length}</span></div>`;
+                    html += list.map(renderCardHtml).join('');
+                });
 
                 container.innerHTML = html || '<p style="font-size:13px; opacity:0.7; text-align:center; margin-top:20px;">No pending bets.</p>';
 
@@ -4127,8 +4083,7 @@ function renderTrueStraights() {
 
         function renderPendingBets() {
             const container = document.getElementById('pendingBetsList');
-            if (!container) return; 
-            syncPendingModeUI();
+            if (!container) return;
             
             let pendingItems = rawBetsData.map((b, i) => ({bet: b, idx: i})).filter(item => !item.bet.result || item.bet.result === 'Pending' || item.bet.result === '');
             
