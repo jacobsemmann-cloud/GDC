@@ -516,9 +516,8 @@
     </div>
 <!-- CONDENSED SHARE CARD MODAL -->
     <div id="shareCardModal" class="modal-overlay" style="z-index: 2500;">
-        <div class="modal-content" style="padding: 16px; max-width: 400px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <span style="font-size:11px; font-weight:bold; opacity:0.6; text-transform:uppercase;">Screenshot Ready</span>
+        <div class="modal-content" style="padding: 14px; max-width: 400px; max-height: 90vh; overflow-y: auto;">
+            <div style="display:flex; justify-content:flex-end; align-items:center; margin-bottom:6px;">
                 <button class="modal-close" onclick="document.getElementById('shareCardModal').style.display='none'" style="font-size:22px;">×</button>
             </div>
             <div id="shareCardBody" style="background: var(--bg-base); border: 2px solid var(--border-accent); border-radius: 10px; padding: 12px;"></div>
@@ -4840,8 +4839,8 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 return rows.map((r, i) => {
                     let p = formatPL(r.pl);
                     let sub = isSport ? ` (${r.w}-${r.l})` : ` (${r.bets})`;
-                    return `<div style="display:flex; justify-content:space-between; gap:6px; font-size:10.5px; line-height:1.35;">
-                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${i + 1}. <strong>${r.name}</strong><span style="opacity:0.65; font-size:9.5px;">${sub}</span></span>
+                    return `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:10.5px; line-height:1.4; min-width:0;">
+                        <span style="min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${i + 1}. <strong>${r.name}</strong><span style="opacity:0.65; font-size:9.5px;">${sub}</span></span>
                         <span style="color:${getColor(p)}; font-weight:800; flex-shrink:0;">${p}</span>
                     </div>`;
                 }).join('');
@@ -4876,25 +4875,23 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                         <div style="font-size:13px; font-weight:900; color:${getColor(plStr)};">${d.roi}</div>
                     </div>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
-                    <div>
+                <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px; padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
+                    <div style="min-width:0;">
                         <div style="font-size:9.5px; font-weight:800; color:var(--win-text); text-transform:uppercase; margin-bottom:3px;">🔥 Top 3 Sports</div>
                         ${miniList(d.topSports, true)}
                     </div>
-                    <div>
+                    <div style="min-width:0;">
                         <div style="font-size:9.5px; font-weight:800; color:var(--loss-text); text-transform:uppercase; margin-bottom:3px;">🧊 Bottom 3 Sports</div>
                         ${miniList(d.bottomSports, true)}
                     </div>
                 </div>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
-                    <div>
-                        <div style="font-size:9.5px; font-weight:800; color:var(--win-text); text-transform:uppercase; margin-bottom:3px;">⭐ Top 5 Entities</div>
-                        ${miniList(d.topEntities, false)}
-                    </div>
-                    <div>
-                        <div style="font-size:9.5px; font-weight:800; color:var(--loss-text); text-transform:uppercase; margin-bottom:3px;">💀 Bottom 5 Entities</div>
-                        ${miniList(d.bottomEntities, false)}
-                    </div>
+                <div style="padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
+                    <div style="font-size:9.5px; font-weight:800; color:var(--win-text); text-transform:uppercase; margin-bottom:3px;">⭐ Top 5</div>
+                    ${miniList(d.topEntities, false)}
+                </div>
+                <div style="padding-bottom:7px; margin-bottom:7px; border-bottom:1px solid var(--input-border);">
+                    <div style="font-size:9.5px; font-weight:800; color:var(--loss-text); text-transform:uppercase; margin-bottom:3px;">💀 Bottom 5</div>
+                    ${miniList(d.bottomEntities, false)}
                 </div>
                 <div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
