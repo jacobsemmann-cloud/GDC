@@ -1222,11 +1222,10 @@
                 if (reT.test(name) || reT.test(shortName)) return true;
             }
 
-            // 2. Reverse abbr match (word-bounded for 2-letter abbrs so "LA" doesn't match "Dallas"/"Flames"/"Avalanche")
+            // 2. Reverse abbr match (word-bounded so abbrs like "LA" or "STAN" never match inside "Dallas" or "Mustangs")
             if (abbr.length >= 2) {
                 let escapedAbbr = abbr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
                 if (new RegExp(`\\b${escapedAbbr}\\b`).test(t)) return true;
-                if (abbr.length >= 3 && t.includes(abbr)) return true;
             }
 
             // 3. Acronym match (exact for 2+ letters; prefix match requires 3+ chars to avoid "ch" -> "chicago", "bo" -> "boston")
@@ -5616,9 +5615,19 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             if (bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0) {
                 bet.legs.forEach((lg, legIdx) => {
                     const spList = (lg.sport && espnSportMap[lg.sport]) ? [lg.sport] : Array.from(sportsNeeded);
-                    // First try direct team match on leg.entity (fast path for ML/Spread/Total legs)
+                    const hasPair = Array.isArray(lg.matchupTeams) && lg.matchupTeams.length >= 2;
+                    const pairCand = hasPair ? `${lg.matchupTeams[0]} vs ${lg.matchupTeams[1]}` : '';
+
+                    // 1. Prefer exact 2-team matchup match when printed on the slip (e.g. "Oklahoma Sooners vs SMU Mustangs")
                     let directEv = null, directSp = null;
-                    if (lg.entity) {
+                    if (pairCand) {
+                        for (let s = 0; s < spList.length; s++) {
+                            const ev = matchTeamsToEvent(eventsBySport[spList[s]], [pairCand]);
+                            if (ev) { directEv = ev; directSp = spList[s]; break; }
+                        }
+                    }
+                    // 2. Otherwise try direct team match on leg.entity (fast path for ML/Spread/Total legs without matchup header)
+                    if (!directEv && lg.entity) {
                         for (let s = 0; s < spList.length; s++) {
                             const ev = matchTeamsToEvent(eventsBySport[spList[s]], [lg.entity]);
                             if (ev) { directEv = ev; directSp = spList[s]; break; }
@@ -5628,9 +5637,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                         addMatched(directSp, directEv);
                     } else {
                         const cands = [];
-                        if (Array.isArray(lg.matchupTeams) && lg.matchupTeams.length >= 2) {
-                            cands.push(`${lg.matchupTeams[0]} vs ${lg.matchupTeams[1]}`);
-                        }
+                        if (pairCand) cands.push(pairCand);
                         if (Array.isArray(lg.matchupTeams)) cands.push(...lg.matchupTeams);
                         if (lg.entity) {
                             playerTargets.push({ spList, entity: lg.entity, play: lg.play || '', legIdx, fallbackCands: cands });
