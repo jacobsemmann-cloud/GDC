@@ -3489,6 +3489,7 @@ function renderTrueStraights() {
                         <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:center; margin-top:2px;">
                             ${sportPill}${clockHtml}${countPill}${gcLink}
                         </div>
+                        ${betCount === 1 ? `<div class="sb-game-wp" data-game-key="${evSport}_${ev.id}" style="margin-top:3px;"></div>` : ''}
                         ${tv ? `<div class="sb-meta-sub">📺 ${tv}</div>` : ''}
                         ${sit ? `<div class="sb-meta-sub">${sit}</div>` : ''}
                     </div>
@@ -3557,11 +3558,12 @@ function renderTrueStraights() {
 
             return `
             <div class="sb-mini-game">
-                <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+                <div style="display:flex; align-items:center; gap:5px; min-width:0; flex-wrap:wrap;">
                     ${leftSportHtml}
                     ${buildTeamLogoHtml(away?.team, true)}
                     ${scorePart}
                     ${buildTeamLogoHtml(home?.team, true)}
+                    <span class="sb-mini-wp" data-game-key="${evSport}_${ev.id}" style="margin-left:3px;"></span>
                 </div>
                 <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
                     ${rightSportHtml}${clockPart}${gcLink}
@@ -3649,7 +3651,7 @@ function renderTrueStraights() {
         }
 
         function computeScoreboardBetInsights(bet, matchedEvent, evSport, summaryData) {
-            let result = { straightWheelHtml: '', legWheels: {}, statsLines: [] };
+            let result = { straightWheelHtml: '', gameWpHtml: '', gameWpLegIdx: null, legWheels: {}, statsLines: [] };
             if (!bet || !matchedEvent || !summaryData) return result;
 
             let comps = matchedEvent?.competitions?.[0]?.competitors || [];
@@ -3694,7 +3696,7 @@ function renderTrueStraights() {
                     let lbl = isUnder
                         ? `${prefix}${cur}/u${target} (${Math.max(0, target - cur).toFixed(1).replace(/\.0$/, '')} left)`
                         : `${prefix}${cur}/o${target} (${Math.round(pct)}%)`;
-                    return buildInlineWheelHtml(pct, ringColor, compact ? lbl : `${prefix}Total: ${lbl.replace(prefix, '')}`);
+                    return { html: buildInlineWheelHtml(pct, ringColor, compact ? lbl : `${prefix}Total: ${lbl.replace(prefix, '')}`), isWp: false };
                 }
 
                 // Spread wheel
@@ -3710,7 +3712,7 @@ function renderTrueStraights() {
                     let ringColor = margin > 0 ? 'var(--win-text)' : (margin === 0 ? '#ffc107' : 'var(--loss-text)');
                     let marginDisp = (margin > 0 ? '+' : '') + Number(margin.toFixed(1));
                     let word = compact ? (margin > 0 ? 'cov' : (margin === 0 ? 'push' : 'beh')) : (margin > 0 ? 'Covering' : (margin === 0 ? 'Push' : 'Behind'));
-                    return buildInlineWheelHtml(pct, ringColor, `${prefix}${marginDisp} ${word}`);
+                    return { html: buildInlineWheelHtml(pct, ringColor, `${prefix}${marginDisp} ${word}`), isWp: false };
                 }
 
                 // Win Prob wheel (ML fallback: ESPN winprobability or period/score estimate for NHL)
@@ -3727,11 +3729,11 @@ function renderTrueStraights() {
                     }
                     if (prob !== null) {
                         let ringColor = Math.round(prob) === 50 ? '#ffc107' : (prob > 50 ? 'var(--win-text)' : 'var(--loss-text)');
-                        return buildInlineWheelHtml(prob, ringColor, compact ? `${prob.toFixed(0)}% WP` : `Win Prob: ${prob.toFixed(1)}%`);
+                        return { html: buildInlineWheelHtml(prob, ringColor, compact ? `${prob.toFixed(0)}% WP` : `Win Prob: ${prob.toFixed(1)}%`), isWp: true };
                     }
                 }
 
-                return '';
+                return null;
             }
 
             // Collect boxscore player stats for props
@@ -3915,7 +3917,14 @@ function renderTrueStraights() {
                 parsedLegs.forEach(leg => {
                     if (leg.hasSplit && !propKeywordRegex.test(leg.play) && isGameMatch(home?.team, away?.team, leg.entity)) {
                         let tw = buildTeamWheelForPlay(leg.entity, leg.play, true);
-                        if (tw) result.legWheels[leg.lIdx] = tw;
+                        if (tw && tw.html) {
+                            if (tw.isWp) {
+                                result.gameWpHtml = tw.html;
+                                result.gameWpLegIdx = leg.lIdx;
+                            } else {
+                                result.legWheels[leg.lIdx] = tw.html;
+                            }
+                        }
                     } else {
                         let pw = buildPropWheel({ entity: leg.matchEntity, play: leg.play }, true);
                         if (pw) result.legWheels[leg.lIdx] = pw;
@@ -3931,8 +3940,13 @@ function renderTrueStraights() {
                     paceW = buildPropWheel(leg, false);
                     if (paceW) break;
                 }
-                let teamW = isStraightProp ? '' : buildTeamWheelForPlay(t1, cleanDetails, false);
-                result.straightWheelHtml = paceW || teamW;
+                let teamW = isStraightProp ? null : buildTeamWheelForPlay(t1, cleanDetails, false);
+                if (paceW) {
+                    result.straightWheelHtml = paceW;
+                } else if (teamW && teamW.html) {
+                    if (teamW.isWp) result.gameWpHtml = teamW.html;
+                    else result.straightWheelHtml = teamW.html;
+                }
             }
 
             Object.values(foundStatsObj).forEach(p => {
@@ -4198,6 +4212,22 @@ function renderTrueStraights() {
                             if (!rowEl) return;
 
                             let insights = computeScoreboardBetInsights(it.bet, target.event, target.sport, summaryData);
+                            if (insights.gameWpHtml) {
+                                let cardEl = rowEl.closest ? rowEl.closest('.sb-card') : null;
+                                let miniWp = cardEl ? cardEl.querySelector(`.sb-mini-wp[data-game-key="${gKey}"]`) : null;
+                                let hdrWp = cardEl ? cardEl.querySelector(`.sb-game-wp[data-game-key="${gKey}"]`) : null;
+                                if (miniWp) {
+                                    miniWp.innerHTML = insights.gameWpHtml;
+                                } else if (hdrWp) {
+                                    hdrWp.innerHTML = insights.gameWpHtml;
+                                } else if (insights.gameWpLegIdx !== null) {
+                                    let legSlot = rowEl.querySelector(`.sb-leg-wheel[data-leg-idx="${insights.gameWpLegIdx}"]`);
+                                    if (legSlot) legSlot.innerHTML = insights.gameWpHtml;
+                                } else {
+                                    let wSlot = rowEl.querySelector('.sb-bet-wheels');
+                                    if (wSlot) wSlot.innerHTML = insights.gameWpHtml;
+                                }
+                            }
                             if (insights.straightWheelHtml) {
                                 let wSlot = rowEl.querySelector('.sb-bet-wheels');
                                 if (wSlot) wSlot.innerHTML = insights.straightWheelHtml;
