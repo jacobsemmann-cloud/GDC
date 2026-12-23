@@ -1475,6 +1475,10 @@ let autoSettlingKeys = new Set();
                 statsObj.pr = (statsObj.PTS || 0) + (statsObj.REB || 0);
                 statsObj.pa = (statsObj.PTS || 0) + (statsObj.AST || 0);
                 statsObj.ra = (statsObj.REB || 0) + (statsObj.AST || 0);
+            } else if (sport === 'NHL') {
+                if (statsObj.PTS === undefined && (statsObj.G !== undefined || statsObj.A !== undefined)) {
+                    statsObj.PTS = (statsObj.G || 0) + (statsObj.A || 0);
+                }
             }
 
             // Map play text to stat value
@@ -2353,6 +2357,10 @@ let autoSettlingKeys = new Set();
                                                     let rVal = bk['batting:R'] ?? bk['R'] ?? 0;
                                                     let rbiVal = bk['batting:RBI'] ?? bk['RBI'] ?? 0;
                                                     combos.push({ catName: '', labelName: 'HRR', displayLabel: 'H+R+RBI', valNum: hVal + rVal + rbiVal });
+                                                }
+                                            } else if (evSport === 'NHL') {
+                                                if (!('PTS' in bk) && (('G' in bk) || ('A' in bk))) {
+                                                    combos.push({ catName: '', labelName: 'PTS', displayLabel: 'PTS', valNum: (bk['G'] || 0) + (bk['A'] || 0) });
                                                 }
                                             }
                                             if (combos.length > 0) ath.entries.unshift(...combos);
@@ -3823,6 +3831,10 @@ function renderTrueStraights() {
                 } else if (evSport === 'MLB') {
                     if (('batting:H' in bk) || ('batting:R' in bk) || ('batting:RBI' in bk) || ('H' in bk) || ('R' in bk) || ('RBI' in bk)) {
                         combos.push({ catName: '', labelName: 'HRR', displayLabel: 'H+R+RBI', valNum: (bk['batting:H'] ?? bk['H'] ?? 0) + (bk['batting:R'] ?? bk['R'] ?? 0) + (bk['batting:RBI'] ?? bk['RBI'] ?? 0) });
+                    }
+                } else if (evSport === 'NHL') {
+                    if (!('PTS' in bk) && (('G' in bk) || ('A' in bk))) {
+                        combos.push({ catName: '', labelName: 'PTS', displayLabel: 'PTS', valNum: (bk['G'] || 0) + (bk['A'] || 0) });
                     }
                 }
                 if (combos.length > 0) ath.entries.unshift(...combos);
