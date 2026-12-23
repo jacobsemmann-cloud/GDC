@@ -1456,10 +1456,7 @@ let autoSettlingKeys = new Set();
                     let catName = (cat.name || '').toLowerCase();
                     let labels = (cat.labels || []).map(l => l.toUpperCase());
                     (cat.athletes || []).forEach(ath => {
-                        let dName = (ath.athlete?.displayName || '').toLowerCase();
-                        let sName = (ath.athlete?.shortName || '').toLowerCase();
-                        let isMatch = (dName === targetLower || sName === targetLower) ||
-                                      (targetLower.length >= 4 && (dName.includes(targetLower) || sName.includes(targetLower)));
+                        let isMatch = isAthleteMatch(ath, playerName);
 
                         if (isMatch && ath.stats) {
                             if (!statsObj) statsObj = {};
@@ -1703,6 +1700,19 @@ let autoSettlingKeys = new Set();
               } else if (allWin && !anyPush) {
                   submitAutoSettle(idx, bet, 'W', rebuiltDet, key);
               } else if (legsUpdated) {
+                  // Optimistically check newly-won leg boxes immediately in the UI while saving to Sheet
+                  const rowEl = (typeof document !== 'undefined') ? document.querySelector(`.sb-bet-row[data-bet-idx="${idx}"]`) : null;
+                  if (rowEl) {
+                      const items = rowEl.querySelectorAll('.sb-leg-item');
+                      updatedLegs.forEach((uLeg, uIdx) => {
+                          if (/^\s*\[\s*x\s*\]/i.test(uLeg) && items[uIdx]) {
+                              const cb = items[uIdx].querySelector('input[type="checkbox"]');
+                              const txt = items[uIdx].querySelector('.sb-leg-text');
+                              if (cb) cb.checked = true;
+                              if (txt) { txt.style.textDecoration = 'line-through'; txt.style.opacity = '0.6'; }
+                          }
+                      });
+                  }
                   submitAutoSettle(idx, bet, null, rebuiltDet, key);
               }
             }
@@ -4203,9 +4213,10 @@ function renderTrueStraights() {
                         if (!window._liveSummaries) window._liveSummaries = {};
                         window._liveSummaries[gKey] = summaryData;
 
-                        let isPost = target.event?.status?.type?.state === 'post';
+                        let stNow = target.event?.status?.type?.state;
+                        let isInOrPost = stNow === 'in' || stNow === 'post';
                         target.items.forEach(it => {
-                            if (isPost) {
+                            if (isInOrPost) {
                                 evaluatePropOrParlay(it.idx, it.matchedEntries, window._liveSummaries, it.betKey);
                             }
                             let rowEl = container.querySelector(`.sb-bet-row[data-bet-idx="${it.idx}"]`);
