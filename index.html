@@ -752,6 +752,39 @@
             setOddsMode(oddsInputMode === 'US' ? 'PCT' : 'US', true);
         }
 
+        function estimateLiveWinProb(myScore, oppScore, matchedEvent, sport) {
+            let state = matchedEvent?.status?.type?.state || '';
+            if (state === 'pre') return null;
+            let diff = myScore - oppScore;
+            if (state === 'post') return diff > 0 ? 100 : (diff < 0 ? 0 : 50);
+
+            let period = parseInt(matchedEvent?.status?.period, 10) || 1;
+            let shortDet = String(matchedEvent?.status?.type?.shortDetail || '').toLowerCase();
+            let clockStr = String(matchedEvent?.status?.displayClock || '');
+            let clockMin = 0;
+            if (clockStr.includes(':')) {
+                let cp = clockStr.split(':');
+                clockMin = (parseFloat(cp[0]) || 0) + ((parseFloat(cp[1]) || 0) / 60);
+            } else if (clockStr) {
+                clockMin = (parseFloat(clockStr) || 0) / 60;
+            }
+
+            if (sport === 'NHL') {
+                let isIntermission = shortDet.includes('end') || shortDet.includes('intermission');
+                let remMin;
+                if (period >= 4) {
+                    remMin = 0.5;
+                } else {
+                    let curRem = isIntermission ? 0 : Math.min(20, Math.max(0, clockMin));
+                    remMin = Math.max(0.25, (3 - period) * 20 + curRem);
+                }
+                let sigma = Math.sqrt(Math.max(0.35, remMin * 0.095));
+                let prob = 100 / (1 + Math.exp(-1.702 * (diff / sigma)));
+                return Math.max(2, Math.min(98, prob));
+            }
+            return null;
+        }
+
         function buildWheelHtml(pct, ringColor, label) {
             return `
             <div style="display:flex; align-items:center; gap:6px; margin-top:6px; margin-bottom:2px;">
@@ -2115,18 +2148,24 @@ let autoSettlingKeys = new Set();
 
                                         // Win Prob Wheel Logic (Fallback for Moneylines)
                                         let winProbHtml = '';
-                                        if (summaryData.winprobability && summaryData.winprobability.length > 0 && wheelTeam) {
-                                            let latestProb = summaryData.winprobability[summaryData.winprobability.length - 1];
-                                            let homeProb = latestProb.homeWinPercentage * 100;
-                                            let awayProb = 100 - homeProb;
-
+                                        if (wheelTeam) {
                                             let betOnHome = isTeamMatch(home?.team, wheelTeam);
                                             let betOnAway = isTeamMatch(away?.team, wheelTeam);
-
                                             if (betOnHome !== betOnAway) {
-                                                let prob = betOnHome ? homeProb : awayProb;
-                                                let ringColor = prob >= 50 ? 'var(--win-text)' : 'var(--loss-text)';
-                                                winProbHtml = buildWheelHtml(prob, ringColor, `Live Win Prob: ${prob.toFixed(1)}%`);
+                                                let prob = null;
+                                                if (summaryData.winprobability && summaryData.winprobability.length > 0) {
+                                                    let latestProb = summaryData.winprobability[summaryData.winprobability.length - 1];
+                                                    let homeProb = latestProb.homeWinPercentage * 100;
+                                                    prob = betOnHome ? homeProb : (100 - homeProb);
+                                                } else if (!/\b(1h|1st half|first half)\b/i.test(wheelDetails)) {
+                                                    let hS = parseInt(home?.score, 10) || 0;
+                                                    let aS = parseInt(away?.score, 10) || 0;
+                                                    prob = estimateLiveWinProb(betOnHome ? hS : aS, betOnHome ? aS : hS, matchedEvent, evSport);
+                                                }
+                                                if (prob !== null) {
+                                                    let ringColor = Math.round(prob) === 50 ? '#ffc107' : (prob > 50 ? 'var(--win-text)' : 'var(--loss-text)');
+                                                    winProbHtml = buildWheelHtml(prob, ringColor, `Live Win Prob: ${prob.toFixed(1)}%`);
+                                                }
                                             }
                                         }
 
@@ -3674,13 +3713,22 @@ function renderTrueStraights() {
                     return buildInlineWheelHtml(pct, ringColor, `${prefix}${marginDisp} ${word}`);
                 }
 
-                // Win Prob wheel (ML fallback)
-                if (summaryData.winprobability && summaryData.winprobability.length > 0 && wTeam && (isHomeTeam !== isAwayTeam)) {
-                    let latestProb = summaryData.winprobability[summaryData.winprobability.length - 1];
-                    let homeProb = latestProb.homeWinPercentage * 100;
-                    let prob = isHomeTeam ? homeProb : (100 - homeProb);
-                    let ringColor = prob >= 50 ? 'var(--win-text)' : 'var(--loss-text)';
-                    return buildInlineWheelHtml(prob, ringColor, compact ? `${prob.toFixed(0)}% WP` : `Win Prob: ${prob.toFixed(1)}%`);
+                // Win Prob wheel (ML fallback: ESPN winprobability or period/score estimate for NHL)
+                if (wTeam && (isHomeTeam !== isAwayTeam) && !propKeywordRegex.test(wPlay)) {
+                    let prob = null;
+                    if (summaryData.winprobability && summaryData.winprobability.length > 0) {
+                        let latestProb = summaryData.winprobability[summaryData.winprobability.length - 1];
+                        let homeProb = latestProb.homeWinPercentage * 100;
+                        prob = isHomeTeam ? homeProb : (100 - homeProb);
+                    } else if (!is1HBet) {
+                        let myScore = isHomeTeam ? hScore : aScore;
+                        let oppScore = isHomeTeam ? aScore : hScore;
+                        prob = estimateLiveWinProb(myScore, oppScore, matchedEvent, evSport);
+                    }
+                    if (prob !== null) {
+                        let ringColor = Math.round(prob) === 50 ? '#ffc107' : (prob > 50 ? 'var(--win-text)' : 'var(--loss-text)');
+                        return buildInlineWheelHtml(prob, ringColor, compact ? `${prob.toFixed(0)}% WP` : `Win Prob: ${prob.toFixed(1)}%`);
+                    }
                 }
 
                 return '';
