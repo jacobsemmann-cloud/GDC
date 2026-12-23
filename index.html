@@ -1618,7 +1618,7 @@ let autoSettlingKeys = new Set();
             }
 
             // Moneyline
-            if (/\b(ml|moneyline)\b/i.test(cleanPlay) || cleanPlay === '') {
+            if (/\b(ml|money\s*line)\b/i.test(cleanPlay) || cleanPlay === '') {
                 if (myScore === oppScore) return 'P';
                 return myScore > oppScore ? 'W' : 'L';
             }
@@ -5582,9 +5582,32 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 });
         }
 
+        function classifySlipLegType(playStr) {
+            const p = String(playStr || '').toLowerCase().trim();
+            if (!p) return '';
+            if (/\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|anytime|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hrr|hr|hrs|home runs?|rbi|rbis|hits?|strikeouts?|ks?|so|pass|passing|rush|rushing|atg|goals?|steals?|blocks?|saves?|tackles?|sacks?|carries|int|ints|interceptions?)\b/i.test(p) || /\b\d+(\.\d+)?\+/.test(p)) {
+                return 'Prop';
+            }
+            if (/\b(o|u|over|under)\s*\d+(\.\d+)?\b/i.test(p)) return 'Total';
+            if (/(?:^|\s)[+-]\d+(\.\d+)?(?:\s|$)/.test(p)) return 'Spread';
+            if (/\b(ml|money\s*line)\b/i.test(p)) return 'Moneyline';
+            return '';
+        }
+
         function applyParsedSlipToForm(bet) {
             if (!bet) return;
             cancelEdit();
+
+            const isP = !!bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0;
+            let resolvedSport = bet.sport || 'NHL';
+            let resolvedBetType = bet.betType || (isP ? 'Multi' : 'Moneyline');
+            if (isP) {
+                const legSports = new Set(bet.legs.map(l => (l.sport || '').toUpperCase()).filter(s => s && s !== 'MULTI'));
+                if (legSports.size > 1) resolvedSport = 'MULTI';
+                const legTypes = new Set(bet.legs.map(l => classifySlipLegType(l.play)).filter(Boolean));
+                if (legTypes.size === 1) resolvedBetType = Array.from(legTypes)[0];
+                else if (legTypes.size > 1) resolvedBetType = 'Multi';
+            }
 
             const bookEl = document.getElementById('book');
             if (bet.book && bookEl) {
@@ -5592,10 +5615,10 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 if (hasOpt) bookEl.value = bet.book;
             }
             if (bet.date) document.getElementById('date').value = bet.date;
-            if (bet.sport) document.getElementById('sport').value = bet.sport;
-            if (bet.betType) document.getElementById('betType').value = bet.betType;
-            document.getElementById('team1').value = bet.team1 || '';
-            document.getElementById('team2').value = bet.team2 || '';
+            if (resolvedSport) document.getElementById('sport').value = resolvedSport;
+            if (resolvedBetType) document.getElementById('betType').value = resolvedBetType;
+            document.getElementById('team1').value = isP ? `${resolvedSport} Parlay` : (bet.team1 || '');
+            document.getElementById('team2').value = isP ? '' : (bet.team2 || '');
             document.getElementById('result').value = bet.result || '';
             document.getElementById('freeBet').checked = !!bet.isFreeBet;
             if (bet.wager !== '' && bet.wager !== undefined && bet.wager !== null) {
@@ -5612,7 +5635,6 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             }
             updateOddsPreview();
 
-            const isP = !!bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0;
             document.getElementById('parlay').checked = isP;
             document.getElementById('parlayBuilder').style.display = isP ? 'block' : 'none';
             document.getElementById('detailsGroup').style.display = isP ? 'none' : 'flex';
@@ -5621,11 +5643,17 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             if (isP) {
                 document.getElementById('details').value = '';
                 bet.legs.forEach(lg => {
-                    const legText = (lg.entity && lg.play) ? `${lg.entity} :: ${lg.play}` : (lg.play || lg.entity || '');
+                    const cleanPlay = String(lg.play || '').replace(/\bmoney\s*line\b/gi, 'ML').trim();
+                    const lgSport = (lg.sport || resolvedSport || '').toUpperCase();
+                    let cleanEnt = String(lg.entity || '').trim();
+                    if (lgSport === 'NCAAB' && classifySlipLegType(cleanPlay) !== 'Prop' && cleanEnt && !/\bBB$/i.test(cleanEnt) && !/\s+(?:vs\.?|@)\s+/i.test(cleanEnt)) {
+                        cleanEnt += ' BB';
+                    }
+                    const legText = (cleanEnt && cleanPlay) ? `${cleanEnt} :: ${cleanPlay}` : (cleanPlay || cleanEnt || '');
                     if (legText) addParlayLeg(legText, false);
                 });
             } else {
-                document.getElementById('details').value = bet.details || '';
+                document.getElementById('details').value = String(bet.details || '').replace(/\bmoney\s*line\b/gi, 'ML').trim();
             }
 
             toggleSpawnsMode();
@@ -5713,6 +5741,18 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     }
                     if (directEv) {
                         addMatched(directSp, directEv);
+                        // For NCAAF / NCAAB team legs, clean mascot to school name (+ " BB" for NCAAB) via ESPN location
+                        if ((directSp === 'NCAAF' || directSp === 'NCAAB') && lg.entity && classifySlipLegType(lg.play) !== 'Prop' && !/\s+(?:vs\.?|@)\s+/i.test(lg.entity)) {
+                            const dComps = directEv?.competitions?.[0]?.competitors || [];
+                            const matchedComp = dComps.find(c => isTeamMatch(c?.team, lg.entity));
+                            const schoolName = (matchedComp?.team?.location || matchedComp?.team?.shortDisplayName || '').trim();
+                            if (schoolName) {
+                                const legPlayerInputs = Array.from(document.querySelectorAll('#parlayLegsContainer .leg-player'));
+                                if (legPlayerInputs[legIdx]) {
+                                    legPlayerInputs[legIdx].value = directSp === 'NCAAB' ? `${schoolName} BB` : schoolName;
+                                }
+                            }
+                        }
                     } else {
                         const cands = [];
                         if (pairCand) cands.push(pairCand);
