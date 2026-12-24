@@ -5639,7 +5639,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             if (resolvedSport) document.getElementById('sport').value = resolvedSport;
             if (resolvedBetType) document.getElementById('betType').value = resolvedBetType;
             document.getElementById('team1').value = isP ? `${resolvedSport} Parlay` : (bet.team1 || '');
-            document.getElementById('team2').value = isP ? '' : (bet.team2 || '');
+            document.getElementById('team2').value = (isP || resolvedBetType === 'Prop') ? '' : (bet.team2 || '');
             document.getElementById('result').value = bet.result || '';
             document.getElementById('freeBet').checked = !!bet.isFreeBet;
             if (bet.wager !== '' && bet.wager !== undefined && bet.wager !== null) {
