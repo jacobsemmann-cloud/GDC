@@ -145,9 +145,16 @@
         .sb-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #dc3545; display: inline-block; animation: sbPulse 1.5s ease-in-out infinite; }
         @keyframes sbPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
         .sb-meta-sub { font-size: 9.5px; color: var(--text-main); opacity: 0.78; margin-top: 2px; text-align: center; }
-        .sb-mini-game { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 0; border-bottom: 1px dotted var(--input-border); font-size: 11px; }
-        .sb-mini-game:last-child { border-bottom: none; }
-        .sb-multi-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--input-border); cursor: pointer; }
+        .sb-mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+        .sb-mini-game { background: var(--bg-base); border: 1px solid var(--input-border); border-radius: 7px; padding: 6px 7px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; min-width: 0; font-size: 11px; }
+        .sb-mini-game.is-live { border-color: rgba(220, 53, 69, 0.72); }
+        .sb-mini-game.is-post { border-color: var(--text-label); }
+        .sb-mini-game.span-2 { grid-column: span 2; }
+        .sb-mini-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 9px; line-height: 1.1; min-width: 0; }
+        .sb-mini-score-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.25; }
+        .sb-mini-score-line.dimmed { opacity: 0.58; font-weight: 700; }
+        .sb-mini-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-top: 4px; border-top: 1px dotted var(--input-border); font-size: 9.5px; flex-wrap: wrap; }
+        .sb-multi-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; margin-bottom: 2px; border-bottom: 1px solid var(--input-border); cursor: pointer; }
         .sb-multi-title { font-size: 12.5px; font-weight: 800; color: var(--text-main); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 4px; }
         .sb-mini-logo { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
         .sb-bets-wrap { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--input-border); }
@@ -3556,41 +3563,58 @@ function renderTrueStraights() {
             let homeAbbr = home?.team?.abbreviation || 'HOME';
             let awayScore = parseInt(away?.score, 10) || 0;
             let homeScore = parseInt(home?.score, 10) || 0;
+            let awayDim = (isLive || isPost) && awayScore < homeScore ? ' dimmed' : '';
+            let homeDim = (isLive || isPost) && homeScore < awayScore ? ' dimmed' : '';
             let webSlug = espnSportMap[evSport] ? espnSportMap[evSport].web : evSport.toLowerCase();
             let gcLink = `<a href="https://www.espn.com/${webSlug}/game/_/gameId/${ev.id}" target="_blank" onclick="event.stopPropagation()" style="color:#007bff; text-decoration:none; font-weight:bold;">📈</a>`;
             let tv = !isPost ? extractBroadcastText(ev) : '';
 
             let showLeftSport = opts.showLeftSport !== undefined ? opts.showLeftSport : false;
-            let leftSportHtml = showLeftSport
-                ? `<span style="font-size:8.5px; font-weight:800; color:var(--text-label); opacity:0.9;">${evSport}</span>`
-                : '';
-            let rightSportHtml = opts.rightSportPill
-                ? `<span class="sb-sport-pill">${opts.rightSportPill}</span>`
-                : '';
+            let stateCls = isLive ? ' is-live' : (isPost ? ' is-post' : '');
+            let spanCls = opts.spanFull ? ' span-2' : '';
 
-            let scorePart = (isLive || isPost)
-                ? `<span style="font-weight:900; font-variant-numeric:tabular-nums;">${awayAbbr} ${awayScore} - ${homeScore} ${homeAbbr}</span>`
-                : `<span style="font-weight:800;">${awayAbbr} @ ${homeAbbr}</span>`;
+            let topLeftHtml = showLeftSport
+                ? `<span style="font-size:8.5px; font-weight:800; color:var(--text-label); opacity:0.95; flex-shrink:0;">${evSport}</span>`
+                : (tv ? `<span style="opacity:0.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📺 ${tv}</span>` : `<span></span>`);
+            let topRightHtml = showLeftSport
+                ? `<span style="display:inline-flex; align-items:center; gap:4px; min-width:0; opacity:0.8;">${tv ? `<span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">📺 ${tv}</span>` : ''}${gcLink}</span>`
+                : gcLink;
+
+            let midHtml = (isLive || isPost)
+                ? `<div>
+                    <div class="sb-mini-score-line${awayDim}">
+                        <span style="display:inline-flex; align-items:center; gap:5px; min-width:0;">${buildTeamLogoHtml(away?.team, true)}<span>${awayAbbr}</span></span>
+                        <span>${awayScore}</span>
+                    </div>
+                    <div class="sb-mini-score-line${homeDim}" style="margin-top:2px;">
+                        <span style="display:inline-flex; align-items:center; gap:5px; min-width:0;">${buildTeamLogoHtml(home?.team, true)}<span>${homeAbbr}</span></span>
+                        <span>${homeScore}</span>
+                    </div>
+                </div>`
+                : `<div style="display:flex; align-items:center; gap:5px; font-size:11.5px; font-weight:800; padding:3px 0; min-width:0;">
+                    ${buildTeamLogoHtml(away?.team, true)}
+                    <span>${awayAbbr}</span>
+                    <span style="opacity:0.55; font-weight:600; font-size:10px;">@</span>
+                    <span>${homeAbbr}</span>
+                    ${buildTeamLogoHtml(home?.team, true)}
+                </div>`;
+
             let clockPart = isLive
-                ? `<span style="color:#dc3545; font-weight:800; font-size:10px;"><span class="sb-live-dot" style="width:6px; height:6px; margin-right:3px;"></span>${status}</span>`
+                ? `<span style="color:#dc3545; font-weight:800;"><span class="sb-live-dot" style="width:6px; height:6px; margin-right:3px;"></span>${status}</span>`
                 : (isPost
-                    ? `<span style="font-weight:800; font-size:10px; opacity:0.8;">🏁 ${status || 'FINAL'}</span>`
-                    : `<span style="font-size:10px; opacity:0.85;">📅 ${formatUpcomingGameDateTime(ev.date, status)}</span>`);
+                    ? `<span style="font-weight:800; opacity:0.8;">🏁 ${status || 'FINAL'}</span>`
+                    : `<span style="opacity:0.85;">📅 ${formatUpcomingGameDateTime(ev.date, status)}</span>`);
 
             return `
-            <div class="sb-mini-game">
-                <div style="display:flex; align-items:center; gap:5px; min-width:0; flex-wrap:wrap;">
-                    ${leftSportHtml}
-                    ${buildTeamLogoHtml(away?.team, true)}
-                    ${scorePart}
-                    ${buildTeamLogoHtml(home?.team, true)}
-                    <span class="sb-mini-wp" data-game-key="${evSport}_${ev.id}" style="margin-left:3px;"></span>
+            <div class="sb-mini-game${stateCls}${spanCls}">
+                <div class="sb-mini-top">
+                    ${topLeftHtml}
+                    ${topRightHtml}
                 </div>
-                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:1px; flex-shrink:0;">
-                    <div style="display:flex; align-items:center; gap:5px;">
-                        ${rightSportHtml}${clockPart}${gcLink}
-                    </div>
-                    ${tv ? `<div style="font-size:9px; opacity:0.72; line-height:1.1;">📺 ${tv}</div>` : ''}
+                ${midHtml}
+                <div class="sb-mini-foot">
+                    ${clockPart}
+                    <span class="sb-mini-wp" data-game-key="${evSport}_${ev.id}"></span>
                 </div>
             </div>`;
         }
@@ -4164,11 +4188,13 @@ function renderTrueStraights() {
                             <div class="sb-multi-title">${hdrTitle}${hdrManual}${hdrTags}</div>
                             <span class="sb-sport-pill">${topSportPill}</span>
                         </div>`;
-                        let gamesHtml = card.entries.map(e =>
+                        let isOddCount = card.entries.length % 2 === 1;
+                        let gamesHtml = `<div class="sb-mini-grid">` + card.entries.map((e, eIdx) =>
                             buildMiniScoreboardRowHtml(e.event, e.sport, {
-                                showLeftSport: isMultiSport
+                                showLeftSport: isMultiSport,
+                                spanFull: isOddCount && eIdx === card.entries.length - 1
                             })
-                        ).join('');
+                        ).join('') + `</div>`;
                         let multiBetsHtml = `<div class="sb-bets-wrap">${card.items.map(it => buildScoreboardBetRowHtml(it.bet, it.idx, { hideTitle: true })).join('')}</div>`;
                         return `<div class="sb-card${cls}">${multiHdrHtml}${gamesHtml}${multiBetsHtml}</div>`;
                     }
