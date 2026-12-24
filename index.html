@@ -3406,7 +3406,7 @@ function renderTrueStraights() {
                     <span>${odds}</span>
                 </div>
                 <div class="bet-card-details" style="font-weight:bold; color:var(--text-label); font-size: 13px;">
-                    ${b.team1} ${b.team2 ? 'vs '+b.team2 : ''}
+                    ${b.team1}${(b.team2 && !/\b(tt|team\s*total)\b/i.test(cleanDetails)) ? ' vs ' + b.team2 : ''}
                 </div>
                 <div class="bet-card-details" style="font-size: 11px; margin-bottom: 6px;">
                     ${detailsHtml}
@@ -3691,8 +3691,11 @@ function renderTrueStraights() {
                     </div>`;
                 }).join('') + `</div>`;
             } else {
-                let teamTitle = b.team1 + (b.team2 ? ` vs ${b.team2}` : '');
-                topLabel = `<strong style="color:var(--text-main);">${teamTitle}:</strong> <span style="opacity:0.9;">${cleanDetails}</span>`;
+                let isTeamTotal = /\b(tt|team\s*total)\b/i.test(cleanDetails);
+                let teamTitle = b.team1 + (b.team2 && !isTeamTotal ? ` vs ${b.team2}` : '');
+                topLabel = isTeamTotal
+                    ? `<strong style="color:var(--text-main);">${teamTitle}</strong> <span style="opacity:0.9;">${cleanDetails}</span>`
+                    : `<strong style="color:var(--text-main);">${teamTitle}:</strong> <span style="opacity:0.9;">${cleanDetails}</span>`;
             }
 
             let metaLineHtml = `<span style="opacity:0.85;">${b.book} • <strong>${oddsStr}</strong> • ${wagerStr} → <strong style="color:var(--win-text);">${toWinStr}</strong></span>`;
@@ -4786,7 +4789,8 @@ function openShareCard(dateStr, pendingOnly) {
                     resBadge = `<span style="color:${bCol}; font-weight:800; margin-right:4px;">[${b.result}]</span>`;
                 }
 
-                let titleHtml = `${resBadge}${b.team1}${b.team2 ? ' vs ' + b.team2 : ''}`;
+                let isTeamTotal = /\b(tt|team\s*total)\b/i.test(cleanDet);
+                let titleHtml = `${resBadge}${b.team1}${(b.team2 && !isTeamTotal) ? ' vs ' + b.team2 : ''}`;
                 let detHtml = '';
 
                 if (b.parlay && cleanDet.includes('~~')) {
@@ -5729,7 +5733,8 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             const rawOdds = parseFloat(bet.odds);
             const finalOdds = bet.oddsMode === 'PCT' ? pctToAmericanOdds(rawOdds) : rawOdds;
             const team1 = isP ? (bet.team1 || `${resolvedSport} Parlay`) : String(bet.team1 || '').trim();
-            const team2 = (isP || resolvedBetType === 'Prop') ? '' : String(bet.team2 || '').trim();
+            const isTeamTotal = !isP && /\b(tt|team\s*total)\b/i.test(rawDetails);
+            const team2 = (isP || resolvedBetType === 'Prop' || isTeamTotal) ? '' : String(bet.team2 || '').trim();
 
             return {
                 book: bet.book || ctx.book || '',
@@ -6058,7 +6063,8 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             if (resolvedSport) document.getElementById('sport').value = resolvedSport;
             if (resolvedBetType) document.getElementById('betType').value = resolvedBetType;
             document.getElementById('team1').value = isP ? (bet.team1 || `${resolvedSport} Parlay`) : (bet.team1 || '');
-            document.getElementById('team2').value = (isP || resolvedBetType === 'Prop') ? '' : (bet.team2 || '');
+            const isTeamTotal = !isP && /\b(tt|team\s*total)\b/i.test(String(bet.details || ''));
+            document.getElementById('team2').value = (isP || resolvedBetType === 'Prop' || isTeamTotal) ? '' : (bet.team2 || '');
             document.getElementById('result').value = bet.result || '';
             document.getElementById('freeBet').checked = !!bet.isFreeBet;
             if (bet.wager !== '' && bet.wager !== undefined && bet.wager !== null) {
