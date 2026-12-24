@@ -1898,6 +1898,7 @@ let autoSettlingKeys = new Set();
                 .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
                 .toLowerCase()
                 .replace(/\b([a-z]{2,})\s+[a-z]\.?\s+([a-z]{2,})\b/g, '$1 $2')
+                .replace(/\./g, '')
                 .replace(/\s+/g, ' ')
                 .trim();
         }
@@ -1962,6 +1963,54 @@ let autoSettlingKeys = new Set();
             });
 
             Promise.all(fetchPromises).then(() => {
+                if (gen !== betsDataGeneration) return;
+
+                // Multi-day parlay fallback: if an explicitly linked |ESPN:SPORT:ID| game wasn't on b.date (e.g. Thu NFL + Fri NBA), fetch a 7-day range for that sport!
+                let rangeFetchMap = {};
+                pendingItems.forEach(item => {
+                    let b = item.bet;
+                    if (!b || !b.date) return;
+                    let dStr = b.date.replace(/-/g, '');
+                    let meta = parseBetMeta(b.details);
+                    if (!meta.espnRaw) return;
+                    parseEspnLinks(meta.espnRaw, b.sport).forEach(l => {
+                        if (!espnSportMap[l.sport]) return;
+                        let key = `${l.sport}_${dStr}`;
+                        let evList = eventsByKey[key] || [];
+                        if (!evList.some(e => String(e.id) === String(l.id)) && !rangeFetchMap[key]) {
+                            let parts = b.date.split('-').map(n => parseInt(n, 10));
+                            if (parts.length === 3 && !parts.some(isNaN)) {
+                                let startDt = new Date(parts[0], parts[1] - 1, parts[2]);
+                                let endDt = new Date(startDt.getTime() + 7 * 86400000);
+                                let endStr = formatDateObj(endDt).replace(/-/g, '');
+                                rangeFetchMap[key] = { sport: l.sport, key, rangeStr: `${dStr}-${endStr}` };
+                            }
+                        }
+                    });
+                });
+
+                let rangePromises = Object.values(rangeFetchMap).map(req => {
+                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.rangeStr}&limit=500`;
+                    if (req.sport === 'NCAAB') url += '&groups=50';
+                    if (req.sport === 'NCAAF') url += '&groups=80';
+                    return fetch(url)
+                        .then(r => r.json())
+                        .then(data => {
+                            let existing = eventsByKey[req.key] || [];
+                            let seenIds = new Set(existing.map(e => String(e.id)));
+                            (data.events || []).forEach(ev => {
+                                if (ev && ev.id && !seenIds.has(String(ev.id))) {
+                                    seenIds.add(String(ev.id));
+                                    existing.push(ev);
+                                }
+                            });
+                            eventsByKey[req.key] = existing;
+                        })
+                        .catch(() => {});
+                });
+
+                return Promise.all(rangePromises);
+            }).then(() => {
                 if (gen !== betsDataGeneration) return;
 
                 pendingItems.forEach(item => {
@@ -4077,6 +4126,54 @@ function renderTrueStraights() {
             Promise.all(fetchPromises).then(() => {
                 if (gen !== betsDataGeneration) return;
 
+                // Multi-day parlay fallback: if an explicitly linked |ESPN:SPORT:ID| game wasn't on b.date (e.g. Thu NFL + Fri NBA), fetch a 7-day range for that sport!
+                let rangeFetchMap = {};
+                pendingItems.forEach(item => {
+                    let b = item.bet;
+                    if (!b || !b.date) return;
+                    let dStr = b.date.replace(/-/g, '');
+                    let meta = parseBetMeta(b.details);
+                    if (!meta.espnRaw) return;
+                    parseEspnLinks(meta.espnRaw, b.sport).forEach(l => {
+                        if (!espnSportMap[l.sport]) return;
+                        let key = `${l.sport}_${dStr}`;
+                        let evList = eventsByKey[key] || [];
+                        if (!evList.some(e => String(e.id) === String(l.id)) && !rangeFetchMap[key]) {
+                            let parts = b.date.split('-').map(n => parseInt(n, 10));
+                            if (parts.length === 3 && !parts.some(isNaN)) {
+                                let startDt = new Date(parts[0], parts[1] - 1, parts[2]);
+                                let endDt = new Date(startDt.getTime() + 7 * 86400000);
+                                let endStr = formatDateObj(endDt).replace(/-/g, '');
+                                rangeFetchMap[key] = { sport: l.sport, key, rangeStr: `${dStr}-${endStr}` };
+                            }
+                        }
+                    });
+                });
+
+                let rangePromises = Object.values(rangeFetchMap).map(req => {
+                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.rangeStr}&limit=500`;
+                    if (req.sport === 'NCAAB') url += '&groups=50';
+                    if (req.sport === 'NCAAF') url += '&groups=80';
+                    return fetch(url)
+                        .then(r => r.json())
+                        .then(data => {
+                            let existing = eventsByKey[req.key] || [];
+                            let seenIds = new Set(existing.map(e => String(e.id)));
+                            (data.events || []).forEach(ev => {
+                                if (ev && ev.id && !seenIds.has(String(ev.id))) {
+                                    seenIds.add(String(ev.id));
+                                    existing.push(ev);
+                                }
+                            });
+                            eventsByKey[req.key] = existing;
+                        })
+                        .catch(() => {});
+                });
+
+                return Promise.all(rangePromises);
+            }).then(() => {
+                if (gen !== betsDataGeneration) return;
+
                 let gameGroups = {};
                 let cards = [];
                 let summaryTargets = {};
@@ -6127,19 +6224,25 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             }
         }
 
-        function matchTeamsToEvent(events, candidates) {
+        function matchTeamsToEvent(events, candidates, preferredDateIso) {
             const cleanCands = (candidates || []).map(c => String(c || '').trim()).filter(c => c.length >= 2);
             if (cleanCands.length === 0 || !Array.isArray(events)) return null;
             for (let i = 0; i < cleanCands.length; i++) {
                 const cand = cleanCands[i];
-                const found = events.find(ev => {
+                const matches = events.filter(ev => {
                     const comps = ev?.competitions?.[0]?.competitors || [];
                     const home = comps.find(c => c.homeAway === 'home');
                     const away = comps.find(c => c.homeAway === 'away');
                     if (!home || !away) return false;
                     return isGameMatch(home.team, away.team, cand);
                 });
-                if (found) return found;
+                if (matches.length > 0) {
+                    if (preferredDateIso && matches.length > 1) {
+                        const dateHit = matches.find(ev => ev.date && formatDateObj(new Date(ev.date)) === preferredDateIso);
+                        if (dateHit) return dateHit;
+                    }
+                    return matches[0];
+                }
             }
             return null;
         }
@@ -6152,6 +6255,20 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             const initialDateIso = bet.date || (!silent && document.getElementById('date')?.value) || formatDateObj(new Date());
             const dateStr = initialDateIso.replace(/-/g, '');
             if (!dateStr) return [];
+
+            // If parlay legs specify distinct game dates (e.g. Thu NFL + Fri NBA), cover the full span in Pass 1!
+            const distinctDates = [initialDateIso];
+            if (Array.isArray(bet.legs)) {
+                bet.legs.forEach(l => {
+                    if (l && /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || '').trim()) && !distinctDates.includes(l.date.trim())) {
+                        distinctDates.push(l.date.trim());
+                    }
+                });
+            }
+            distinctDates.sort();
+            const pass1Range = distinctDates.length > 1
+                ? `${distinctDates[0].replace(/-/g, '')}-${distinctDates[distinctDates.length - 1].replace(/-/g, '')}`
+                : dateStr;
 
             const sportsNeeded = new Set();
             if (bet.sport && espnSportMap[bet.sport]) sportsNeeded.add(bet.sport);
@@ -6188,7 +6305,9 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             async function matchAgainstEvents(eventsBySport) {
                 const matchedList = [];
                 const seen = new Set();
-                function addMatched(sp, ev) {
+                const matchedLegIndices = new Set();
+                function addMatched(sp, ev, legIdx) {
+                    if (legIdx !== undefined && legIdx >= 0) matchedLegIndices.add(legIdx);
                     if (!ev || !ev.id) return;
                     const key = `${sp}:${ev.id}`;
                     if (seen.has(key)) return;
@@ -6203,24 +6322,25 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 if (bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0) {
                     bet.legs.forEach((lg, legIdx) => {
                         const spList = (lg.sport && espnSportMap[lg.sport]) ? [lg.sport] : Array.from(sportsNeeded);
+                        const legPrefDate = lg.date || '';
                         const hasPair = Array.isArray(lg.matchupTeams) && lg.matchupTeams.length >= 2;
                         const pairCand = hasPair ? `${lg.matchupTeams[0]} vs ${lg.matchupTeams[1]}` : '';
 
                         let directEv = null, directSp = null;
                         if (pairCand) {
                             for (let s = 0; s < spList.length; s++) {
-                                const ev = matchTeamsToEvent(eventsBySport[spList[s]], [pairCand]);
+                                const ev = matchTeamsToEvent(eventsBySport[spList[s]], [pairCand], legPrefDate);
                                 if (ev) { directEv = ev; directSp = spList[s]; break; }
                             }
                         }
                         if (!directEv && lg.entity) {
                             for (let s = 0; s < spList.length; s++) {
-                                const ev = matchTeamsToEvent(eventsBySport[spList[s]], [lg.entity]);
+                                const ev = matchTeamsToEvent(eventsBySport[spList[s]], [lg.entity], legPrefDate);
                                 if (ev) { directEv = ev; directSp = spList[s]; break; }
                             }
                         }
                         if (directEv) {
-                            addMatched(directSp, directEv);
+                            addMatched(directSp, directEv, legIdx);
                             if ((directSp === 'NCAAF' || directSp === 'NCAAB') && lg.entity && classifySlipLegType(lg.play) !== 'Prop' && !/\s+(?:vs\.?|@)\s+/i.test(lg.entity)) {
                                 const dComps = directEv?.competitions?.[0]?.competitors || [];
                                 const matchedComp = dComps.find(c => isTeamMatch(c?.team, lg.entity));
@@ -6239,9 +6359,9 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                             if (pairCand) cands.push(pairCand);
                             if (Array.isArray(lg.matchupTeams)) cands.push(...lg.matchupTeams);
                             if (lg.entity) {
-                                playerTargets.push({ spList, entity: lg.entity, play: lg.play || '', legIdx, fallbackCands: cands });
+                                playerTargets.push({ spList, entity: lg.entity, play: lg.play || '', legIdx, legPrefDate, fallbackCands: cands });
                             } else if (cands.length > 0) {
-                                fallbackTargets.push({ spList, cands });
+                                fallbackTargets.push({ spList, cands, legIdx, legPrefDate });
                             }
                         }
                     });
@@ -6257,10 +6377,10 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                     if (bet.team2) cands.push(bet.team2);
 
                     if (bet.betType === 'Prop' && bet.team1) {
-                        playerTargets.push({ spList: [sp], entity: bet.team1, play: bet.details || '', legIdx: -1, fallbackCands: cands });
+                        playerTargets.push({ spList: [sp], entity: bet.team1, play: bet.details || '', legIdx: -1, legPrefDate: bet.date || '', fallbackCands: cands });
                     } else {
-                        const ev = matchTeamsToEvent(eventsBySport[sp], cands);
-                        if (ev) addMatched(sp, ev);
+                        const ev = matchTeamsToEvent(eventsBySport[sp], cands, bet.date || '');
+                        if (ev) addMatched(sp, ev, -1);
                     }
                 }
 
@@ -6322,7 +6442,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                         }
 
                         if (matchedEntry) {
-                            addMatched(matchedEntry.sp, matchedEntry.ev);
+                            addMatched(matchedEntry.sp, matchedEntry.ev, pt.legIdx);
                             const canonical = matchedAth?.athlete?.displayName || '';
                             if (canonical && canonical.toLowerCase() !== pt.entity.toLowerCase()) {
                                 if (pt.legIdx >= 0) {
@@ -6337,52 +6457,65 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                                 }
                             }
                         } else if (pt.fallbackCands.length > 0) {
-                            fallbackTargets.push({ spList: pt.spList, cands: pt.fallbackCands });
+                            fallbackTargets.push({ spList: pt.spList, cands: pt.fallbackCands, legIdx: pt.legIdx, legPrefDate: pt.legPrefDate });
                         }
                     });
                 }
 
                 fallbackTargets.forEach(ft => {
                     for (let s = 0; s < ft.spList.length; s++) {
-                        const ev = matchTeamsToEvent(eventsBySport[ft.spList[s]], ft.cands);
-                        if (ev) { addMatched(ft.spList[s], ev); break; }
+                        const ev = matchTeamsToEvent(eventsBySport[ft.spList[s]], ft.cands, ft.legPrefDate);
+                        if (ev) { addMatched(ft.spList[s], ev, ft.legIdx); break; }
                     }
                 });
 
-                return matchedList;
+                const unmatchedCount = (bet.parlay && Array.isArray(bet.legs) && bet.legs.length > 0)
+                    ? (bet.legs.length - matchedLegIndices.size)
+                    : (matchedList.length > 0 ? 0 : 1);
+                return { matchedList, unmatchedCount };
             }
 
-            // Pass 1: Match on the parsed date
-            const dayEvents = await fetchScoreboardsForRange(dateStr);
+            // Pass 1: Match on the parsed date (or full span of per-leg dates for multi-day parlays)
+            const dayEvents = await fetchScoreboardsForRange(pass1Range);
             if (seq !== slipAutoLinkSeq) return [];
-            let matchedList = await matchAgainstEvents(dayEvents);
-            if (!matchedList || seq !== slipAutoLinkSeq) return [];
+            const pass1Res = await matchAgainstEvents(dayEvents);
+            if (!pass1Res || seq !== slipAutoLinkSeq) return [];
+            let matchedList = pass1Res.matchedList;
+            const pass1MatchedCount = matchedList.length;
 
-            // Pass 2: If nothing matched on the initial date (e.g. slip scanned Wed for Fri/Sun games), search the next 7 days and auto-snap #date!
+            // Pass 2: If nothing matched OR a parlay still has unmatched legs (e.g. Thu NFL + Fri NBA), search the next 7 days and merge!
             let snappedDateIso = '';
-            if (matchedList.length === 0) {
+            if (matchedList.length === 0 || (bet.parlay && pass1Res.unmatchedCount > 0)) {
                 if (!silent) setSlipStatus('⏳ Checking upcoming 7-day schedule...', false);
                 const startObj = new Date();
                 const endObj = new Date(startObj.getTime() + 7 * 86400000);
                 const rangeStr = `${formatDateObj(startObj).replace(/-/g, '')}-${formatDateObj(endObj).replace(/-/g, '')}`;
                 const weekEvents = await fetchScoreboardsForRange(rangeStr);
                 if (seq !== slipAutoLinkSeq) return [];
-                const weekMatches = await matchAgainstEvents(weekEvents);
-                if (!weekMatches || seq !== slipAutoLinkSeq) return [];
-                if (weekMatches.length > 0) {
-                    matchedList = weekMatches;
-                    // Auto-snap Date to the matched game's local calendar date
-                    const evDates = matchedList
-                        .map(m => m.ev && m.ev.date ? formatDateObj(new Date(m.ev.date)) : '')
-                        .filter(Boolean)
-                        .sort();
-                    if (evDates.length > 0) {
-                        snappedDateIso = evDates[0];
-                        bet.date = snappedDateIso;
-                        bet._snappedDate = snappedDateIso;
-                        if (!silent) {
-                            const dateEl = document.getElementById('date');
-                            if (dateEl) dateEl.value = snappedDateIso;
+                const weekRes = await matchAgainstEvents(weekEvents);
+                if (!weekRes || seq !== slipAutoLinkSeq) return [];
+                if (weekRes.matchedList.length > 0) {
+                    const seenKeys = new Set(matchedList.map(m => m.key));
+                    weekRes.matchedList.forEach(m => {
+                        if (!seenKeys.has(m.key)) {
+                            seenKeys.add(m.key);
+                            matchedList.push(m);
+                        }
+                    });
+                    // Auto-snap Date ONLY when Pass 1 matched 0 games (multi-day parlays keep their earliest matched date)
+                    if (pass1MatchedCount === 0) {
+                        const evDates = matchedList
+                            .map(m => m.ev && m.ev.date ? formatDateObj(new Date(m.ev.date)) : '')
+                            .filter(Boolean)
+                            .sort();
+                        if (evDates.length > 0) {
+                            snappedDateIso = evDates[0];
+                            bet.date = snappedDateIso;
+                            bet._snappedDate = snappedDateIso;
+                            if (!silent) {
+                                const dateEl = document.getElementById('date');
+                                if (dateEl) dateEl.value = snappedDateIso;
+                            }
                         }
                     }
                 }
