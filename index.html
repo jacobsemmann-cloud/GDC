@@ -1965,8 +1965,9 @@ let autoSettlingKeys = new Set();
             Promise.all(fetchPromises).then(() => {
                 if (gen !== betsDataGeneration) return;
 
-                // Multi-day parlay fallback: if an explicitly linked |ESPN:SPORT:ID| game wasn't on b.date (e.g. Thu NFL + Fri NBA), fetch a 7-day range for that sport!
-                let rangeFetchMap = {};
+                // Multi-day parlay fallback: ESPN only accepts single-day dates=YYYYMMDD (not ranges), so fetch +1d..+6d in parallel for missing linked IDs
+                let extraDayJobs = [];
+                let queuedSportDays = new Set();
                 pendingItems.forEach(item => {
                     let b = item.bet;
                     if (!b || !b.date) return;
@@ -1977,20 +1978,22 @@ let autoSettlingKeys = new Set();
                         if (!espnSportMap[l.sport]) return;
                         let key = `${l.sport}_${dStr}`;
                         let evList = eventsByKey[key] || [];
-                        if (!evList.some(e => String(e.id) === String(l.id)) && !rangeFetchMap[key]) {
+                        if (!evList.some(e => String(e.id) === String(l.id)) && !queuedSportDays.has(key)) {
+                            queuedSportDays.add(key);
                             let parts = b.date.split('-').map(n => parseInt(n, 10));
                             if (parts.length === 3 && !parts.some(isNaN)) {
                                 let startDt = new Date(parts[0], parts[1] - 1, parts[2]);
-                                let endDt = new Date(startDt.getTime() + 7 * 86400000);
-                                let endStr = formatDateObj(endDt).replace(/-/g, '');
-                                rangeFetchMap[key] = { sport: l.sport, key, rangeStr: `${dStr}-${endStr}` };
+                                for (let off = 1; off <= 6; off++) {
+                                    let nextStr = formatDateObj(new Date(startDt.getTime() + off * 86400000)).replace(/-/g, '');
+                                    extraDayJobs.push({ sport: l.sport, key, dayStr: nextStr });
+                                }
                             }
                         }
                     });
                 });
 
-                let rangePromises = Object.values(rangeFetchMap).map(req => {
-                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.rangeStr}&limit=500`;
+                let rangePromises = extraDayJobs.map(req => {
+                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.dayStr}&limit=500`;
                     if (req.sport === 'NCAAB') url += '&groups=50';
                     if (req.sport === 'NCAAF') url += '&groups=80';
                     return fetch(url)
@@ -4126,8 +4129,9 @@ function renderTrueStraights() {
             Promise.all(fetchPromises).then(() => {
                 if (gen !== betsDataGeneration) return;
 
-                // Multi-day parlay fallback: if an explicitly linked |ESPN:SPORT:ID| game wasn't on b.date (e.g. Thu NFL + Fri NBA), fetch a 7-day range for that sport!
-                let rangeFetchMap = {};
+                // Multi-day parlay fallback: ESPN only accepts single-day dates=YYYYMMDD (not ranges), so fetch +1d..+6d in parallel for missing linked IDs
+                let extraDayJobs = [];
+                let queuedSportDays = new Set();
                 pendingItems.forEach(item => {
                     let b = item.bet;
                     if (!b || !b.date) return;
@@ -4138,20 +4142,22 @@ function renderTrueStraights() {
                         if (!espnSportMap[l.sport]) return;
                         let key = `${l.sport}_${dStr}`;
                         let evList = eventsByKey[key] || [];
-                        if (!evList.some(e => String(e.id) === String(l.id)) && !rangeFetchMap[key]) {
+                        if (!evList.some(e => String(e.id) === String(l.id)) && !queuedSportDays.has(key)) {
+                            queuedSportDays.add(key);
                             let parts = b.date.split('-').map(n => parseInt(n, 10));
                             if (parts.length === 3 && !parts.some(isNaN)) {
                                 let startDt = new Date(parts[0], parts[1] - 1, parts[2]);
-                                let endDt = new Date(startDt.getTime() + 7 * 86400000);
-                                let endStr = formatDateObj(endDt).replace(/-/g, '');
-                                rangeFetchMap[key] = { sport: l.sport, key, rangeStr: `${dStr}-${endStr}` };
+                                for (let off = 1; off <= 6; off++) {
+                                    let nextStr = formatDateObj(new Date(startDt.getTime() + off * 86400000)).replace(/-/g, '');
+                                    extraDayJobs.push({ sport: l.sport, key, dayStr: nextStr });
+                                }
                             }
                         }
                     });
                 });
 
-                let rangePromises = Object.values(rangeFetchMap).map(req => {
-                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.rangeStr}&limit=500`;
+                let rangePromises = extraDayJobs.map(req => {
+                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[req.sport].api}/scoreboard?dates=${req.dayStr}&limit=500`;
                     if (req.sport === 'NCAAB') url += '&groups=50';
                     if (req.sport === 'NCAAF') url += '&groups=80';
                     return fetch(url)
@@ -6256,7 +6262,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             const dateStr = initialDateIso.replace(/-/g, '');
             if (!dateStr) return [];
 
-            // If parlay legs specify distinct game dates (e.g. Thu NFL + Fri NBA), cover the full span in Pass 1!
+            // Collect distinct single-day YYYYMMDD dates across bet + legs (ESPN rejects YYYYMMDD-YYYYMMDD ranges with HTTP 400!)
             const distinctDates = [initialDateIso];
             if (Array.isArray(bet.legs)) {
                 bet.legs.forEach(l => {
@@ -6266,9 +6272,7 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 });
             }
             distinctDates.sort();
-            const pass1Range = distinctDates.length > 1
-                ? `${distinctDates[0].replace(/-/g, '')}-${distinctDates[distinctDates.length - 1].replace(/-/g, '')}`
-                : dateStr;
+            const pass1DateStrs = distinctDates.map(d => d.replace(/-/g, ''));
 
             const sportsNeeded = new Set();
             if (bet.sport && espnSportMap[bet.sport]) sportsNeeded.add(bet.sport);
@@ -6279,26 +6283,44 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             }
             if (sportsNeeded.size === 0) return [];
 
-            async function fetchScoreboardsForRange(rangeParam) {
+            async function fetchScoreboardsForDates(dateStrList) {
                 const map = {};
-                await Promise.all(Array.from(sportsNeeded).map(sp => {
-                    const cKey = `${sp}:${rangeParam}`;
-                    if (cache.scoreboards[cKey]) {
-                        map[sp] = cache.scoreboards[cKey];
-                        return Promise.resolve();
-                    }
-                    let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sp].api}/scoreboard?dates=${rangeParam}&limit=500`;
-                    if (sp === 'NCAAB') url += '&groups=50';
-                    if (sp === 'NCAAF') url += '&groups=80';
-                    return fetch(url)
-                        .then(r => r.json())
-                        .then(d => {
-                            const evs = d.events || [];
-                            cache.scoreboards[cKey] = evs;
-                            map[sp] = evs;
-                        })
-                        .catch(() => { map[sp] = []; });
-                }));
+                const seenBySport = {};
+                Array.from(sportsNeeded).forEach(sp => { map[sp] = []; seenBySport[sp] = new Set(); });
+                const jobs = [];
+                Array.from(sportsNeeded).forEach(sp => {
+                    dateStrList.forEach(dStr => {
+                        const cKey = `${sp}:${dStr}`;
+                        if (cache.scoreboards[cKey]) {
+                            cache.scoreboards[cKey].forEach(ev => {
+                                if (ev && ev.id && !seenBySport[sp].has(String(ev.id))) {
+                                    seenBySport[sp].add(String(ev.id));
+                                    map[sp].push(ev);
+                                }
+                            });
+                            return;
+                        }
+                        let url = `https://site.api.espn.com/apis/site/v2/sports/${espnSportMap[sp].api}/scoreboard?dates=${dStr}&limit=500`;
+                        if (sp === 'NCAAB') url += '&groups=50';
+                        if (sp === 'NCAAF') url += '&groups=80';
+                        jobs.push(
+                            fetch(url)
+                                .then(r => r.json())
+                                .then(d => {
+                                    const evs = d.events || [];
+                                    cache.scoreboards[cKey] = evs;
+                                    evs.forEach(ev => {
+                                        if (ev && ev.id && !seenBySport[sp].has(String(ev.id))) {
+                                            seenBySport[sp].add(String(ev.id));
+                                            map[sp].push(ev);
+                                        }
+                                    });
+                                })
+                                .catch(() => {})
+                        );
+                    });
+                });
+                if (jobs.length > 0) await Promise.all(jobs);
                 return map;
             }
 
@@ -6475,22 +6497,24 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 return { matchedList, unmatchedCount };
             }
 
-            // Pass 1: Match on the parsed date (or full span of per-leg dates for multi-day parlays)
-            const dayEvents = await fetchScoreboardsForRange(pass1Range);
+            // Pass 1: Match on the parsed date(s) using single-day ESPN scoreboard fetches
+            const dayEvents = await fetchScoreboardsForDates(pass1DateStrs);
             if (seq !== slipAutoLinkSeq) return [];
             const pass1Res = await matchAgainstEvents(dayEvents);
             if (!pass1Res || seq !== slipAutoLinkSeq) return [];
             let matchedList = pass1Res.matchedList;
             const pass1MatchedCount = matchedList.length;
 
-            // Pass 2: If nothing matched OR a parlay still has unmatched legs (e.g. Thu NFL + Fri NBA), search the next 7 days and merge!
+            // Pass 2: If nothing matched OR a parlay still has unmatched legs (e.g. Thu NFL + Fri NBA), search the next 7 single days in parallel and merge!
             let snappedDateIso = '';
             if (matchedList.length === 0 || (bet.parlay && pass1Res.unmatchedCount > 0)) {
                 if (!silent) setSlipStatus('⏳ Checking upcoming 7-day schedule...', false);
                 const startObj = new Date();
-                const endObj = new Date(startObj.getTime() + 7 * 86400000);
-                const rangeStr = `${formatDateObj(startObj).replace(/-/g, '')}-${formatDateObj(endObj).replace(/-/g, '')}`;
-                const weekEvents = await fetchScoreboardsForRange(rangeStr);
+                const weekDateStrs = [];
+                for (let dOff = 0; dOff < 7; dOff++) {
+                    weekDateStrs.push(formatDateObj(new Date(startObj.getTime() + dOff * 86400000)).replace(/-/g, ''));
+                }
+                const weekEvents = await fetchScoreboardsForDates(weekDateStrs);
                 if (seq !== slipAutoLinkSeq) return [];
                 const weekRes = await matchAgainstEvents(weekEvents);
                 if (!weekRes || seq !== slipAutoLinkSeq) return [];
