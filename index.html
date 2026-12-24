@@ -186,6 +186,9 @@
         .slip-dropzone:hover, .slip-dropzone.drag-over { background: var(--win-color); border-style: solid; }
         .slip-queue-bar { display: none; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 10px; margin-bottom: 10px; border-radius: 7px; background: var(--panel-bg); border: 1px solid var(--text-label); font-size: 11.5px; font-weight: 700; }
         .slip-queue-btn { background: transparent; border: 1px solid var(--input-border); color: var(--text-main); border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; cursor: pointer; }
+        .gdc-card-btn { background: var(--win-color); border: 1.5px solid var(--text-label); color: var(--text-label); border-radius: 6px; padding: 5px 10px; font-size: 10px; font-weight: 800; letter-spacing: 0.45px; text-transform: uppercase; cursor: pointer; line-height: 1; transition: all 0.15s; vertical-align: middle; }
+        .gdc-card-btn:hover, .gdc-card-btn:active { background: var(--text-label); color: var(--bg-base); }
+        .gdc-card-btn-inner { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
     </style>
 </head>
 <body class="dark-mode">
@@ -299,7 +302,7 @@
                     <button type="button" id="btnBetsPending" class="pending-seg-btn active" onclick="setBetsSubTab('pending')">⏳ Pending</button>
                     <button type="button" id="btnBetsSettled" class="pending-seg-btn" onclick="setBetsSubTab('settled')">✅ Settled</button>
                 </div>
-                <button type="button" id="btnPendingShareCard" onclick="openPendingShareCard()" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10px; padding:3px 8px; cursor:pointer; font-weight:bold;">📸 CARD</button>
+                <button type="button" id="btnPendingShareCard" class="gdc-card-btn" onclick="openPendingShareCard()"><span class="gdc-card-btn-inner"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg><span>SHARE CARD</span></span></button>
             </div>
             <div id="pendingSubView">
                 <div id="scoreboardSummaryText" style="font-size:10.5px; font-weight:bold; color:var(--text-main); opacity:0.8; margin-bottom:6px;"></div>
@@ -481,7 +484,7 @@
             <div class="modal-header" style="margin-bottom: 10px;">
                 <h3 id="yirModalTitle">Year in Review</h3>
                 <div style="display:flex; align-items:center; gap:8px;">
-                    <button id="yirShareBtn" type="button" onclick="openYearInReviewShareCard(currentYirYear)" style="background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:4px; font-size:10.5px; padding:3px 8px; cursor:pointer; font-weight:bold;">📸 SHARE</button>
+                    <button id="yirShareBtn" type="button" class="gdc-card-btn" onclick="openYearInReviewShareCard(currentYirYear)"><span class="gdc-card-btn-inner"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg><span>SHARE</span></span></button>
                     <button class="modal-close" onclick="document.getElementById('yearReviewModal').style.display='none'">×</button>
                 </div>
             </div>
@@ -4511,7 +4514,7 @@ function renderTrueStraights() {
             
             let html = '';
             if (isDayView) {
-                html += `<button onclick="openShareCard(window.currentDayModalDate, false)" style="width:100%; margin-bottom:10px; padding:6px; background:transparent; border:1px solid var(--text-label); color:var(--text-label); border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer; text-transform:uppercase;">📸 Condensed Action Card</button>`;
+                html += `<button type="button" class="gdc-card-btn" onclick="openShareCard(window.currentDayModalDate, false)" style="width:100%; margin-bottom:10px; padding:7px 10px; font-size:11px;"><span class="gdc-card-btn-inner"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg><span>SHARE ACTION CARD</span></span></button>`;
                 let settledPL = 0, w = 0, l = 0, p = 0;
                 let pendingPotential = 0;
                 let sportSummary = {}; 
