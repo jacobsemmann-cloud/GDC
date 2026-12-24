@@ -1395,9 +1395,12 @@ let autoSettlingKeys = new Set();
                 if (ouMatch) {
                     let isUnder = ouMatch[1].startsWith('u');
                     let target = parseFloat(ouMatch[2]);
-                    let total = hScore + aScore;
-                    if (total === target) res = 'P';
-                    else res = isUnder ? (total < target ? 'W' : 'L') : (total > target ? 'W' : 'L');
+                    let isTeamTot = /\b(tt|team\s*total)\b/i.test(cleanDet);
+                    if (!isTeamTot || (isHome !== isAway)) {
+                        let total = isTeamTot ? (isHome ? hScore : aScore) : (hScore + aScore);
+                        if (total === target) res = 'P';
+                        else res = isUnder ? (total < target ? 'W' : 'L') : (total > target ? 'W' : 'L');
+                    }
                 }
             } else if (bet.betType === 'Spread' && (isHome !== isAway)) {
                 let spreadMatch = cleanDet.match(/(?:^|\s)([+-]\d+(\.\d+)?)(?:\s|$)/);
@@ -1607,7 +1610,9 @@ let autoSettlingKeys = new Set();
             if (ouMatch && matchesGame && !/\b(pts|points?|reb|rebs|rebounds?|ast|asts|assists?|yds|yards?|rec|receiving|receptions?|catches|td|tds|touchdowns?|atd|sog|shots?|3pm|3pt|3s|threes?|pra|pr|pa|ra|hits?|runs?|rbis?|hrr|hr|hrs|goals?|atg|strikeouts?)\b/i.test(cleanPlay)) {
                 let isUnder = ouMatch[1].startsWith('u');
                 let target = parseFloat(ouMatch[2]);
-                let total = hScore + aScore;
+                let isTeamTot = /\b(tt|team\s*total)\b/i.test(cleanPlay);
+                if (isTeamTot && isHome === isAway) return null;
+                let total = isTeamTot ? (isHome ? hScore : aScore) : (hScore + aScore);
                 if (total === target) return 'P';
                 return isUnder ? (total < target ? 'W' : 'L') : (total > target ? 'W' : 'L');
             }
@@ -2195,33 +2200,37 @@ let autoSettlingKeys = new Set();
                                         let wheelAwayScore = fhData ? fhData.aScore : (parseInt(away?.score) || 0);
                                         let wheelPrefix = fhData ? '1H ' : '';
 
-                                        // Game Total (Over/Under) Wheel Logic
+                                        // Game / Team Total (Over/Under) Wheel Logic
                                         let totalWheelHtml = '';
                                         let ouMatch = wheelDetails.match(/\b(o|u|over|under)\s*(\d+(\.\d+)?)\b/i);
+                                        let isHomeTeam = isTeamMatch(home?.team, wheelTeam);
+                                        let isAwayTeam = isTeamMatch(away?.team, wheelTeam);
                                         if (ouMatch && home && away && !isStraightProp && !propKeywordRegex.test(wheelDetails)) {
-                                            let isUnder = ouMatch[1].toLowerCase().startsWith('u');
-                                            let targetTotal = parseFloat(ouMatch[2]);
-                                            let currentTotal = wheelHomeScore + wheelAwayScore;
-                                            let pct = Math.min((currentTotal / targetTotal) * 100, 100);
+                                            let isTeamTot = /\b(tt|team\s*total)\b/i.test(wheelDetails);
+                                            if (!isTeamTot || (isHomeTeam !== isAwayTeam)) {
+                                                let isUnder = ouMatch[1].toLowerCase().startsWith('u');
+                                                let targetTotal = parseFloat(ouMatch[2]);
+                                                let currentTotal = isTeamTot ? (isHomeTeam ? wheelHomeScore : wheelAwayScore) : (wheelHomeScore + wheelAwayScore);
+                                                let pct = Math.min((currentTotal / targetTotal) * 100, 100);
 
-                                            let ringColor = '';
-                                            if (isUnder) {
-                                                ringColor = currentTotal > targetTotal ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)');
-                                            } else {
-                                                ringColor = currentTotal >= targetTotal ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)');
+                                                let ringColor = '';
+                                                if (isUnder) {
+                                                    ringColor = currentTotal > targetTotal ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)');
+                                                } else {
+                                                    ringColor = currentTotal >= targetTotal ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)');
+                                                }
+
+                                                let totKind = isTeamTot ? 'Team Total' : 'Total';
+                                                let label = isUnder
+                                                    ? `${wheelPrefix}${totKind}: ${currentTotal} / u${targetTotal} (${Math.max(0, targetTotal - currentTotal).toFixed(1)} left)`
+                                                    : `${wheelPrefix}${totKind}: ${currentTotal} / o${targetTotal} (${Math.round(pct)}%)`;
+                                                totalWheelHtml = buildWheelHtml(pct, ringColor, label);
                                             }
-
-                                            let label = isUnder
-                                                ? `${wheelPrefix}Total: ${currentTotal} / u${targetTotal} (${Math.max(0, targetTotal - currentTotal).toFixed(1)} left)`
-                                                : `${wheelPrefix}Total: ${currentTotal} / o${targetTotal} (${Math.round(pct)}%)`;
-                                            totalWheelHtml = buildWheelHtml(pct, ringColor, label);
                                         }
 
                                         // Spread Cover Wheel Logic
                                         let spreadWheelHtml = '';
                                         let spreadMatch = wheelDetails.match(/(?:^|\s)([+-]\d+(\.\d+)?)(?:\s|$)/);
-                                        let isHomeTeam = isTeamMatch(home?.team, wheelTeam);
-                                        let isAwayTeam = isTeamMatch(away?.team, wheelTeam);
 
                                         if (spreadMatch && home && away && (isHomeTeam !== isAwayTeam) && !totalWheelHtml) {
                                             let spreadVal = parseFloat(spreadMatch[1]);
@@ -3734,26 +3743,30 @@ function renderTrueStraights() {
                 let aScore = fhData ? fhData.aScore : (parseInt(away?.score, 10) || 0);
                 let prefix = fhData ? '1H ' : '';
 
-                // Total wheel
+                // Total wheel (supports Game Total and Team Total "TT o/u ...")
                 let ouMatch = wPlay.match(/\b(o|u|over|under)\s*(\d+(\.\d+)?)\b/i);
+                let isHomeTeam = isTeamMatch(home?.team, wTeam);
+                let isAwayTeam = isTeamMatch(away?.team, wTeam);
                 if (ouMatch && !propKeywordRegex.test(wPlay)) {
-                    let isUnder = ouMatch[1].toLowerCase().startsWith('u');
-                    let target = parseFloat(ouMatch[2]);
-                    let cur = hScore + aScore;
-                    let pct = Math.min((cur / target) * 100, 100);
-                    let ringColor = isUnder
-                        ? (cur > target ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)'))
-                        : (cur >= target ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)'));
-                    let lbl = isUnder
-                        ? `${prefix}${cur}/u${target} (${Math.max(0, target - cur).toFixed(1).replace(/\.0$/, '')} left)`
-                        : `${prefix}${cur}/o${target} (${Math.round(pct)}%)`;
-                    return { html: buildInlineWheelHtml(pct, ringColor, compact ? lbl : `${prefix}Total: ${lbl.replace(prefix, '')}`), isWp: false };
+                    let isTeamTot = /\b(tt|team\s*total)\b/i.test(wPlay);
+                    if (!isTeamTot || (isHomeTeam !== isAwayTeam)) {
+                        let isUnder = ouMatch[1].toLowerCase().startsWith('u');
+                        let target = parseFloat(ouMatch[2]);
+                        let cur = isTeamTot ? (isHomeTeam ? hScore : aScore) : (hScore + aScore);
+                        let pct = Math.min((cur / target) * 100, 100);
+                        let ringColor = isUnder
+                            ? (cur > target ? 'var(--loss-text)' : (pct >= 85 ? '#ffc107' : 'var(--win-text)'))
+                            : (cur >= target ? 'var(--win-text)' : (pct >= 50 ? '#ffc107' : 'var(--loss-text)'));
+                        let ttPrefix = isTeamTot ? 'TT ' : '';
+                        let lbl = isUnder
+                            ? `${prefix}${ttPrefix}${cur}/u${target} (${Math.max(0, target - cur).toFixed(1).replace(/\.0$/, '')} left)`
+                            : `${prefix}${ttPrefix}${cur}/o${target} (${Math.round(pct)}%)`;
+                        return { html: buildInlineWheelHtml(pct, ringColor, compact ? lbl : `${prefix}${isTeamTot ? 'Team Total' : 'Total'}: ${lbl.replace(prefix + ttPrefix, '')}`), isWp: false };
+                    }
                 }
 
                 // Spread wheel
                 let spreadMatch = wPlay.match(/(?:^|\s)([+-]\d+(\.\d+)?)(?:\s|$)/);
-                let isHomeTeam = isTeamMatch(home?.team, wTeam);
-                let isAwayTeam = isTeamMatch(away?.team, wTeam);
                 if (spreadMatch && (isHomeTeam !== isAwayTeam)) {
                     let spreadVal = parseFloat(spreadMatch[1]);
                     let myScore = isHomeTeam ? hScore : aScore;
@@ -5601,6 +5614,45 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
             });
         }
 
+        function mergeDuplicateSlipBets(bets) {
+            if (!Array.isArray(bets) || bets.length <= 1) return bets || [];
+            const out = [];
+            const byKey = {};
+            bets.forEach(b => {
+                const legsKey = (b.legs || []).map(l =>
+                    `${String(l.entity || '').toLowerCase().trim()}::${String(l.play || '').toLowerCase().trim()}`
+                ).join('~~');
+                const key = [
+                    String(b.book || '').toLowerCase(),
+                    String(b.date || ''),
+                    String(b.sport || '').toUpperCase(),
+                    b.parlay ? '1' : '0',
+                    String(b.betType || '').toLowerCase(),
+                    String(b.team1 || '').toLowerCase().trim(),
+                    String(b.team2 || '').toLowerCase().trim(),
+                    String(b.details || '').toLowerCase().trim(),
+                    legsKey,
+                    String(b.odds),
+                    String(b.oddsMode || 'US'),
+                    b.isFreeBet ? 'FB' : 'CASH',
+                    String(b.result || '')
+                ].join('|');
+
+                if (byKey[key]) {
+                    const existing = byKey[key];
+                    const w1 = parseFloat(existing.wager) || 0;
+                    const w2 = parseFloat(b.wager) || 0;
+                    existing.wager = Math.round((w1 + w2) * 100) / 100;
+                    existing.mergedCount = (existing.mergedCount || 1) + (b.mergedCount || 1);
+                } else {
+                    const copy = { ...b, mergedCount: b.mergedCount || 1 };
+                    byKey[key] = copy;
+                    out.push(copy);
+                }
+            });
+            return out;
+        }
+
         function processSlipImageFile(file) {
             setSlipStatus('⏳ Reading slip with Gemini...', false);
             compressSlipImage(file)
@@ -5618,18 +5670,19 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                         setSlipStatus((data && data.message) || 'Could not parse slip.', true);
                         return;
                     }
-                    const firstBet = data.bets[0];
-                    slipImportQueue = data.bets.slice(1);
-                    slipImportTotal = data.bets.length;
+                    const mergedBets = mergeDuplicateSlipBets(data.bets);
+                    const firstBet = mergedBets[0];
+                    slipImportQueue = mergedBets.slice(1);
+                    slipImportTotal = mergedBets.length;
                     slipImportIndex = 0;
                     updateSlipQueueUI();
                     applyParsedSlipToForm(firstBet);
-                    setSlipStatus(
-                        data.bets.length > 1
-                            ? `✅ Found ${data.bets.length} bets! Review & log Bet 1.`
-                            : '✅ Slip parsed! Matching ESPN game...',
-                        false
-                    );
+                    const mergeMsg = firstBet.mergedCount > 1
+                        ? `✅ Combined ${firstBet.mergedCount} identical bets ($${firstBet.wager}) • Matching ESPN...`
+                        : (mergedBets.length > 1
+                            ? `✅ Found ${mergedBets.length} bets! Review & log Bet 1.`
+                            : '✅ Slip parsed! Matching ESPN game...');
+                    setSlipStatus(mergeMsg, false);
                 })
                 .catch(err => {
                     setSlipStatus('Scan failed: ' + err.message, true);
@@ -5955,11 +6008,13 @@ if (e.target == document.getElementById('shareCardModal')) document.getElementBy
                 const finalDateIso = snappedDateIso || document.getElementById('date').value || initialDateIso;
                 refreshLinkedGameRosters(joined, finalDateIso, bet.sport);
                 const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
+                const mergeNote = (bet.mergedCount && bet.mergedCount > 1) ? ` (Merged ${bet.mergedCount}× → $${bet.wager})` : '';
                 const snapNote = snappedDateIso ? ` • 📅 ${snappedDateIso}` : '';
-                setSlipStatus(`✅ Filled${qNote}${snapNote} • 🔗 Linked ${linkedKeys.length} ESPN game${linkedKeys.length === 1 ? '' : 's'}`, false);
+                setSlipStatus(`✅ Filled${mergeNote}${qNote}${snapNote} • 🔗 Linked ${linkedKeys.length} ESPN game${linkedKeys.length === 1 ? '' : 's'}`, false);
             } else {
                 const qNote = slipImportTotal > 1 ? ` (Bet ${slipImportIndex + 1}/${slipImportTotal})` : '';
-                setSlipStatus(`✅ Filled${qNote} • Click 🔗 Link Game if needed`, false);
+                const mergeNote = (bet.mergedCount && bet.mergedCount > 1) ? ` (Merged ${bet.mergedCount}× → $${bet.wager})` : '';
+                setSlipStatus(`✅ Filled${mergeNote}${qNote} • Click 🔗 Link Game if needed`, false);
             }
             return linkedKeys;
         }
