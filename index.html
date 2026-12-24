@@ -3558,6 +3558,7 @@ function renderTrueStraights() {
             let homeScore = parseInt(home?.score, 10) || 0;
             let webSlug = espnSportMap[evSport] ? espnSportMap[evSport].web : evSport.toLowerCase();
             let gcLink = `<a href="https://www.espn.com/${webSlug}/game/_/gameId/${ev.id}" target="_blank" onclick="event.stopPropagation()" style="color:#007bff; text-decoration:none; font-weight:bold;">📈</a>`;
+            let tv = !isPost ? extractBroadcastText(ev) : '';
 
             let showLeftSport = opts.showLeftSport !== undefined ? opts.showLeftSport : false;
             let leftSportHtml = showLeftSport
@@ -3585,8 +3586,11 @@ function renderTrueStraights() {
                     ${buildTeamLogoHtml(home?.team, true)}
                     <span class="sb-mini-wp" data-game-key="${evSport}_${ev.id}" style="margin-left:3px;"></span>
                 </div>
-                <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
-                    ${rightSportHtml}${clockPart}${gcLink}
+                <div style="display:flex; flex-direction:column; align-items:flex-end; gap:1px; flex-shrink:0;">
+                    <div style="display:flex; align-items:center; gap:5px;">
+                        ${rightSportHtml}${clockPart}${gcLink}
+                    </div>
+                    ${tv ? `<div style="font-size:9px; opacity:0.72; line-height:1.1;">📺 ${tv}</div>` : ''}
                 </div>
             </div>`;
         }
